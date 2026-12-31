@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0a0d14">
+<meta name="description" content="在實景東京的屋頂上跑酷：鋼管、爬梯、攀岩牆與滑索。">
+<title>東京屋頂逃亡</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230a0d14'/%3E%3Cellipse cx='16' cy='16' rx='8' ry='10' fill='%23ff5a2a'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="遊戲畫面"></canvas>
+<div id="hud" hidden>
+ <div id="clock"><b id="time">0:00.0</b><span id="area"></span></div>
+ <div id="count"><i></i><b id="lan">0</b><span>／14</span></div>
+ <button id="pause" aria-label="暫停">Ⅱ</button>
+ <p id="hint" role="status"></p>
+</div>
+<div id="touch" hidden><div id="stick"><i></i></div><button id="slide">滑鏟</button><button id="jump">跳</button></div>
+<main id="menu">
+ <div id="card">
+  <h1>東京屋頂逃亡</h1>
+  <p id="lead">從居酒屋街起跑，翻上屋頂，爬到 40 公尺高的頂樓，再搭滑索回到街上。</p>
+  <p id="best"></p>
+  <div id="load"><i></i></div>
+  <div class="row"><button id="play" disabled>載入中</button><button id="again" hidden>從頭開始</button></div>
+  <label>畫質 <select id="quality"><option value="auto">自動</option><option value="2">高</option><option value="1">中</option><option value="0">低</option></select></label>
+  <label><input type="checkbox" id="sound" checked> 聲音</label>
+  <dl id="keys"><div><dt>W A S D</dt><dd>移動</dd></div><div><dt>滑鼠</dt><dd>視角</dd></div><div><dt>Shift</dt><dd>衝刺</dd></div><div><dt>空白鍵</dt><dd>跳、抓、放手</dd></div><div><dt>C</dt><dd>滑鏟</dd></div><div><dt>R</dt><dd>回檢查點</dd></div></dl>
+  <p id="note">碰到爬梯、鋼管、岩點會自動抓住，往前推就會爬。</p>
+  <p id="credit">地圖：国土交通省 Project PLATEAU 3D都市モデル（東京都港区 2025年度）を加工して作成，CC BY 4.0。店名與招牌皆為虛構。</p>
+ </div>
+</main>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>

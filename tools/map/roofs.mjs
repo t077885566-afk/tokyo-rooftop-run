@@ -1,0 +1,11 @@
+// Decides what stands on the roofs beside the course; heights come from the map. Writes src/roofs.json.
+import fs from 'node:fs';import {meshes} from '../check/load.mjs';import {World} from '../../src/world.js'
+const m=await meshes('public/assets/district.glb'),w=new World(m.near),out=[],S={ac:[.95,1.0,.42],ac2:[.95,2.0,.42],tank:[1.9,2.5,1.9],antenna:[.3,3.2,.3],laundry:[2.6,1.7,.9],vent:[.5,.9,.5],hut:[2.4,2.5,2.2],mast:[.5,7,.5],dish:[.7,1.1,.7],solar:[3.3,1.0,1.7],crates:[1.1,.8,.8],plants:[2.2,.9,.6]}
+const add=(type,x,z,yaw=0)=>{const h=w.down(x,60,z,60);if(!h){console.log('no roof',type,x,z);return}out.push({type,pos:[x,+(h.point.y+S[type][1]/2).toFixed(3),z],size:S[type],yaw,base:+h.point.y.toFixed(3)})}
+add('ac',18.4,-5.2,.5);add('tank',18.7,.9,.5);add('antenna',22.6,-5.2);add('plants',14.6,.1,.5)
+add('antenna',4.3,-3.6);add('ac2',8.3,-8.6,.4);add('ac',-3.2,-9.0);add('laundry',-8.6,-2.7,.08);add('solar',-12.6,-3.9,.08)
+add('tank',-19.4,-11,.1);add('vent',-15.4,-10.6);add('ac2',-24.4,-12.2);add('laundry',-28.6,-5.6,.1);add('dish',-22.7,-5.6);add('plants',-34.4,-12.2,.1);add('laundry',-31.8,2.2,.1);add('ac',-37,.2,1.6)
+add('ac',-37,13,1.6);add('vent',-31.8,13.1);add('tank',-24.6,31,.1);add('ac2',-32.1,30.4,1.6);add('laundry',-28,31,.1);add('solar',-29.4,23.6,.1);add('crates',-15.6,14.6,.1);add('antenna',-11.2,22.2);add('ac',-12,14.2)
+add('ac',-3.6,17.2,.1);add('ac2',7.9,17.4,.2);add('dish',8.6,20.2);add('vent',7.3,27);add('hut',17.6,17.4,-.25);add('antenna',19.3,19.4);add('ac2',12.8,37.5,-.25);add('tank',11.2,46,-.25);add('mast',40.4,28.2);add('dish',29.4,26);add('solar',28.6,29.4,-.25);add('solar',28.6,32,-.25)
+for(const [t,x,z,y] of [['laundry',-47,-26,.1],['tank',-52,-32,.1],['ac',-44,-9],['solar',-52,-10,.1],['laundry',-52,2,.1],['tank',-50,24,.1],['laundry',-44,14,.1],['ac2',-36,40],['tank',-48,40,.1],['solar',-30,58,.1],['laundry',-15,37,.05],['tank',-13,52,.1],['ac2',3,40,.2],['laundry',4,54,.2],['tank',-9,-30,.1],['laundry',-22,-31,.1],['solar',8,-27,.1],['ac2',-18,-46],['laundry',-32,-46,.1],['tank',10,-40,.1],['solar',23,-38,.1],['antenna',22,-48],['laundry',18,-27,.1],['tank',-60,-6,.1]])add(t,x,z,y)
+fs.writeFileSync('src/roofs.json',JSON.stringify(out,null,0));console.log(out.length,'props')

@@ -1,0 +1,64 @@
+// Poses the skinned runner. Every pose is a handful of targets in the figure's own space
+// (y up, z forward, +x its left); limbs follow by two-bone IK, state changes cross-fade.
+import * as T from 'three'
+const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Q=()=>new T.Quaternion(),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>t*t*(3-2*t)
+const frame=(d,p)=>{const y=d.clone().normalize(),z=p.clone().addScaledVector(y,-p.dot(y));if(z.lengthSq()<1e-6)z.set(1,0,0).addScaledVector(y,-y.x);z.normalize();return new T.Matrix4().makeBasis(V().crossVectors(y,z),y,z)}
+const between=(d0,p0,d1,p1)=>Q().setFromRotationMatrix(frame(d1,p1).multiply(frame(d0,p0).transpose()))
+const euler=(x,y,z)=>Q().setFromEuler(new T.Euler(x,y,z,'YXZ'))
+export class Character{
+ constructor(gltf,materials){
+  this.root=new T.Group();this.model=gltf;this.root.add(gltf);this.bones={};this.rest={};gltf.updateMatrixWorld(true)
+  gltf.traverse(o=>{if(o.isBone){this.bones[o.name]=o;this.rest[o.name]={p:o.getWorldPosition(V()),q:o.getWorldQuaternion(Q())}}if(o.isMesh){o.material=materials(o.material.name);o.castShadow=o.receiveShadow=true;o.frustumCulled=false}})
+  const r=this.rest,d=(a,b)=>r[b].p.clone().sub(r[a].p);this.len={arm:d('upperarmL','forearmL').length(),fore:d('forearmL','handL').length(),thigh:d('thighL','shinL').length(),shin:d('shinL','footL').length()}
+  this.dir={};for(const s of ['L','R'])Object.assign(this.dir,{['upperarm'+s]:d('upperarm'+s,'forearm'+s),['forearm'+s]:d('forearm'+s,'hand'+s),['thigh'+s]:d('thigh'+s,'shin'+s),['shin'+s]:d('shin'+s,'foot'+s)})
+  this.phase=0;this.now=this.idle(0);this.from=null;this.blend=1;this.state='';this.smoothY=null;this.yaw=0;this.roll=0
+ }
+ // numbers only, so poses can be mixed
+ pose(o){return {hx:0,hy:.95,hz:0,lean:0,twist:0,roll:0,chest:0,ctwist:0,head:0,lhx:.27,lhy:.93,lhz:.06,rhx:-.27,rhy:.93,rhz:.06,lfx:.1,lfy:.095,lfz:.02,rfx:-.1,rfy:.095,rfz:-.02,lfp:0,rfp:0,pole:-1,out:.35,knee:.12,...o}}
+ idle(t){const b=Math.sin(t*1.7)*.006;return this.pose({hy:.935+b,lean:.03,chest:.03+b*2,head:-.02,lhx:.25,lhy:.86+b,lhz:.1,rhx:-.25,rhy:.86+b,rhz:.1,lfx:.13,rfx:-.12,lfz:.08,rfz:-.06})}
+ run(p,dt){
+  const v=p.speed,k=clamp(v/11,0,1),f=mix(1.05,1.72,k);this.phase=(this.phase+dt*f)%1;const w=this.phase*Math.PI*2,o={},reach=mix(.14,.47,k),up=mix(.10,.44,k),st=mix(.5,.36,k)
+  for(const [s,sg,ph] of [['l',1,this.phase],['r',-1,(this.phase+.5)%1]]){
+   let z,y,pitch;if(ph<st){const u=ph/st;z=mix(reach*.72,-reach,u);y=.095+Math.max(0,u-.6)*.22*k;pitch=u>.55?(u-.55)*1.7*k:-.12*(1-u*3)*k*(u<.33?1:0)}else{const u=(ph-st)/(1-st),e=ease(u);z=mix(-reach,reach*.95,e);y=.095+Math.sin(Math.min(1,u*1.08)*Math.PI)**.8*up*(1-.35*u)+.03;pitch=mix(.95*k,-.2,Math.min(1,u*1.25))}
+   o[s+'fx']=sg*mix(.1,.075,k);o[s+'fy']=y;o[s+'fz']=z;o[s+'fp']=pitch}
+  const a=Math.cos(w);for(const [s,sg,c] of [['l',1,-a],['r',-1,a]]){const e=(c+1)/2;o[s+'hx']=sg*mix(.27,.15,e);o[s+'hy']=mix(1.0,1.27,e)-mix(.06,0,k);o[s+'hz']=mix(-.27*k-.02,.12+.22*k,e)}
+  return this.pose({...o,hy:.915+.028*Math.cos(w*2+.6)*k-.02*k,hx:.012*Math.sin(w),lean:mix(.05,.24,k),twist:-.14*a*k,ctwist:.24*a*k,roll:.03*Math.sin(w)-p.lean*.12*k,chest:mix(.04,.1,k),head:-mix(.05,.24,k),knee:.05,out:.45})
+ }
+ air(p){const up=clamp(p.vel.y/8,-1,1),t=(1-up)/2,l=this.lead?1:-1,s=l>0?['l','r']:['r','l'],o={};o[s[0]+'fx']=.09*l;o[s[1]+'fx']=-.09*l
+  o[s[0]+'fy']=mix(.52,.30,t);o[s[0]+'fz']=mix(.30,.24,t);o[s[1]+'fy']=mix(.16,.26,t);o[s[1]+'fz']=mix(-.42,-.12,t);o[s[1]+'fp']=.7*(1-t);o[s[0]+'fp']=-.1
+  o.lhx=mix(.34,.52,t);o.rhx=-mix(.34,.52,t);o[s[0]+'hy']=mix(1.18,1.42,t);o[s[1]+'hy']=mix(1.62,1.5,t);o[s[0]+'hz']=mix(-.12,.02,t);o[s[1]+'hz']=mix(.34,.2,t);return this.pose({...o,lean:mix(.2,.12,t),chest:.06,head:-.12+.2*t,hy:.97,out:.6})}
+ climb(p){const c=p.on,y=p.y,L=.686,o={},hx={pipe:.05,ladder:.19,wall:.3}[c.type],fx={pipe:.1,ladder:.13,wall:.22}[c.type],hz={pipe:.29,ladder:.27,wall:.3}[c.type],side=c.type==='wall'?p.side*.9:0
+  const hold=(u,hi,lo)=>{u=((u%1)+1)%1;return u<.7?mix(hi,lo,u/.7):mix(lo,hi,ease((u-.7)/.3))},off=u=>{u=((u%1)+1)%1;return u>.7?Math.sin((u-.7)/.3*Math.PI)*.09:0}
+  for(const [s,g,h] of [['l',1,0],['r',-1,.5]]){const u=y/L+h,w=y/L+h+.42,wob=c.type==='wall'?Math.sin(Math.floor(u)*7.3+h*9+Math.round(side*2))*.09:0;o[s+'hx']=g*hx+wob;o[s+'hy']=hold(u,1.98,1.5);o[s+'hz']=hz-off(u);o[s+'fx']=g*fx+wob*.5;o[s+'fy']=hold(w,.62,.14);o[s+'fz']=hz-.10-off(w);o[s+'fp']=-.15}
+  const sway=Math.cos(y/L*Math.PI*2);return this.pose({...o,hy:.93,hz:-.04,hx:sway*.03,lean:-.04,chest:.08,roll:sway*.04,twist:sway*.08,head:-.35,pole:-.55,out:.9,knee:.55})}
+ bar(p){const go=p.t/.62,o={},u=h=>(((go+h)%1)+1)%1,z=h=>{const q=u(h);return q<.65?mix(.26,-.16,q/.65):mix(-.16,.26,ease((q-.65)/.35))},dip=h=>{const q=u(h);return q>.65?Math.sin((q-.65)/.35*Math.PI)*.10:0},sw=Math.sin(go*Math.PI*2)*.12+Math.sin(this.t*1.6)*.03
+  return this.pose({lhx:.03,lhy:2.13-dip(0),lhz:z(0),rhx:-.03,rhy:2.13-dip(.5),rhz:z(.5),hy:.98,hz:sw*.35,lean:sw,twist:sw*1.2,chest:-.03,head:-.15,lfx:.1,rfx:-.1,lfy:.17,rfy:.24,lfz:-.12-sw,rfz:-.02-sw*.6,lfp:.7,rfp:.6,pole:-.2,out:1})}
+ zip(p){const s=Math.sin(this.t*2.1)*.03;return this.pose({lhx:.09,lhy:2.17,lhz:.02,rhx:-.09,rhy:2.17,rhz:.05,hy:1.02,hz:-.13+s,lean:.34+s,chest:.04,head:-.4,lfx:.1,rfx:-.1,lfy:.36,rfy:.27,lfz:-.38,rfz:-.52,lfp:.9,rfp:.9,pole:-.2,out:1})}
+ rise(p){const {to,from,length}=p.on,t=clamp(p.time/length,0,1),dy=to.y-p.pos.y,reach=Math.hypot(to.x-p.pos.x,to.z-p.pos.z),z=clamp(reach-.2,-.25,.42),o={};const h=clamp(dy+.03,.12,2.1),tuck=Math.sin(clamp(t*1.15,0,1)*Math.PI),l=this.lead?1:-1
+  o.lhx=.23;o.rhx=-.23;o.lhy=h;o.rhy=h;o.lhz=o.rhz=z;if(t>.8){const e=(t-.8)/.2;o.lhy=mix(h,1,e);o.rhy=mix(h,1,e)}
+  const a=l>0?'l':'r',b=l>0?'r':'l';o[a+'fx']=.12*l;o[b+'fx']=-.1*l;o[a+'fy']=.1+tuck*.5;o[a+'fz']=.05+tuck*.22;o[b+'fy']=.1+tuck*.22;o[b+'fz']=-.1*tuck;o[a+'fp']=0;o[b+'fp']=.5*tuck;return this.pose({...o,lean:.1+tuck*.5,chest:.1,hy:.95-tuck*.12,hz:-.05*tuck,head:-.25*tuck,out:.8,pole:-.8})}
+ slide(){return this.pose({hy:.3,hz:-.12,lean:-.62,chest:.12,head:.5,twist:.2,lfx:.1,lfy:.13,lfz:.66,lfp:-.5,rfx:-.16,rfy:.14,rfz:.16,rfp:.2,lhx:.4,lhy:.95,lhz:.0,rhx:-.38,rhy:.12,rhz:-.42,out:.8,knee:.4})}
+ update(p,dt,t){
+  this.t=t;const s=p.state==='ground'?(p.speed>.6?'run':'idle'):p.state
+  if(s!==this.state){if(s==='air'||s==='rise')this.lead=!this.lead;this.from={...this.now};this.blend=0;this.length=s==='run'&&this.state==='idle'?.16:s==='climb'||s==='bar'||s==='zip'?.2:.13;this.state=s}
+  const goal=s==='run'?this.run(p,dt):s==='idle'?this.idle(t):this[s](p);if(p.landed>0&&(s==='run'||s==='idle')){const k=p.landed*(s==='idle'?1:.6);goal.hy-=k*.75;goal.lean+=k*.9;goal.head-=k*.6}
+  this.blend=Math.min(1,this.blend+dt/this.length);if(this.blend<1){const e=ease(this.blend);for(const k in goal)goal[k]=mix(this.from[k],goal[k],e)}this.now=goal;this.apply(goal)
+  // Steps and snaps in the simulation are smoothed for the eye.
+  if(this.smoothY===null||Math.abs(this.smoothY-p.pos.y)>1.2)this.smoothY=p.pos.y;this.smoothY+=(p.pos.y-this.smoothY)*(s==='air'||s==='zip'?1:Math.min(1,dt*(s==='run'||s==='idle'?16:40)))
+  let d=p.yaw-this.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));this.yaw+=d*Math.min(1,dt*16);this.root.position.set(p.pos.x,this.smoothY,p.pos.z);this.root.rotation.y=this.yaw
+ }
+ apply(o){
+  const {rest:r,bones:b,len}=this,W={},P={};const H=euler(o.lean*.45,o.twist,o.roll),S=euler(o.lean*.8+o.chest*.5,o.twist*.4+o.ctwist*.5,o.roll*.5),C=euler(o.lean+o.chest,o.ctwist,0),N=euler(o.lean*.6+o.head*.5+o.chest*.5,o.ctwist*.3,0),D=euler(o.lean*.5+o.head+.08,0,0)
+  const next=(a,q,c)=>r[c].p.clone().sub(r[a].p).applyQuaternion(q)
+  P.hips=V(o.hx,o.hy-.95+r.hips.p.y,o.hz);W.hips=H;P.spine=P.hips.clone().add(next('hips',H,'spine'));W.spine=S;P.chest=P.spine.clone().add(next('spine',S,'chest'));W.chest=C;W.neck=N;W.head=D
+  for(const [s,g] of [['L',1],['R',-1]]){
+   const k=s.toLowerCase(),sh=P.chest.clone().add(next('chest',C,'upperarm'+s)),hand=V(o[k+'hx'],o[k+'hy'],o[k+'hz']),ap=V(g*o.out,-.55,o.pole);const [e,hd]=this.ik(sh,hand,len.arm,len.fore,ap)
+   W['upperarm'+s]=between(this.dir['upperarm'+s],V(g*.2,0,-1),e.clone().sub(sh),ap);W['forearm'+s]=between(this.dir['forearm'+s],V(g*.2,0,-1),hd.clone().sub(e),ap);W['hand'+s]=W['forearm'+s]
+   const hp=P.hips.clone().add(next('hips',H,'thigh'+s)),foot=V(o[k+'fx'],o[k+'fy'],o[k+'fz']),kp=V(g*o.knee,.1,1),[kn,an]=this.ik(hp,foot,len.thigh,len.shin,kp)
+   W['thigh'+s]=between(this.dir['thigh'+s],V(0,0,1),kn.clone().sub(hp),kp);W['shin'+s]=between(this.dir['shin'+s],V(0,0,1),an.clone().sub(kn),kp);W['foot'+s]=euler(o[k+'fp'],g*.08,0)
+  }
+  const world={};for(const n of ['hips','spine','chest','neck','head','upperarmL','forearmL','handL','upperarmR','forearmR','handR','thighL','shinL','footL','thighR','shinR','footR']){const w=world[n]=W[n].clone().multiply(r[n].q),pa=b[n].parent;b[n].quaternion.copy(pa.isBone?world[pa.name].clone().invert().multiply(w):w)}
+  b.hips.position.copy(P.hips)
+ }
+ ik(a,c,l1,l2,pole){const d=c.clone().sub(a),m=l1+l2-.002,l=clamp(d.length(),.08,m);d.normalize();const end=a.clone().addScaledVector(d,l),k=(l1*l1-l2*l2+l*l)/(2*l),h=Math.sqrt(Math.max(0,l1*l1-k*k)),n=pole.clone().addScaledVector(d,-pole.dot(d));if(n.lengthSq()<1e-6)n.set(0,0,1);n.normalize();return [a.clone().addScaledVector(d,k).addScaledVector(n,h),end]}
+}

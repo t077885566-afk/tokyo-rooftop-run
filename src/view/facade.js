@@ -95,7 +95,7 @@ export function facadeMaterial(size,anisotropy,tex){
    vec4 paint=textureGrad(facadeColor,vec3(st,layer),dx,dy);
    bool crown=!roofed&&!street&&level>=max(vInfo.y,1.); // strip above the last full storey
    if(crown){paint=vec4(vec3(.66),1.);relief=vec4(0.,.5,.5,0.);}
-   vec3 own=pow(vTint.rgb,vec3(2.2));
+   vec3 own=pow(vTint.rgb,vec3(2.2));own=mix(vec3(dot(own,vec3(.3,.59,.11))),own,.5);
    diffuseColor.rgb*=mix(paint.rgb,paint.rgb*own*1.45,paint.a);
    // Rooms: seeded per building, storey and bay, so no two walls share a pattern.
    vec2 room=floor(st*4.);float kind=layer;vec3 key=vec3(floor(vCell.x),level,vInfo.z);
@@ -113,7 +113,7 @@ export function facadeMaterial(size,anisotropy,tex){
    vec3 s1=texture2D(scan,plane*.31).rgb,s2=texture2D(scan,plane*.083+.37).rgb;float tone2=dot(s1,vec3(.4))+dot(s2,vec3(.5));
    grit=texture2D(scanN,plane*.31).xyz*2.-1.;
    diffuseColor.rgb*=mix(vec3(1.),vec3(clamp(tone2*1.75,.35,1.7)),(1.-relief.r)*.9);
-   if(!roofed){float streak=texture2D(rainGrain,vec2(plane.x*.055,plane.y*.004)).r;diffuseColor.rgb*=1.-.34*smoothstep(.45,.8,streak)*(1.-relief.r);wet=.18;}
+   if(!roofed){float streak=texture2D(rainGrain,vec2(plane.x*.021,plane.y*.0016+floor(vInfo.z)*.13)).r;diffuseColor.rgb*=1.-.26*smoothstep(.42,.85,streak)*(1.-relief.r);wet=.18;}
    else{float g1=texture2D(rainGrain,vAt.xz*.0031).r,g2=texture2D(rainGrain,vAt.xz*.017).r;pool=smoothstep(.53,.60,g1*.62+g2*.38+(1.-tone2)*.06);wet=.42+.58*pool;diffuseColor.rgb*=mix(.62,.42,pool);}
   `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(mix(.86,mix(.4,.05,pool),roofed?1.:.12),.08,relief.r);')
    .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n metalnessFactor=relief.r*(layer>2.5&&layer<3.5?.62:.4);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.52,.58),relief.r*(layer>2.5&&layer<3.5?.42:.22));')

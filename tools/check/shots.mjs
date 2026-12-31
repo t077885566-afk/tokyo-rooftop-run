@@ -1,0 +1,9 @@
+// Opens the built game and photographs the automatic run. node tools/check/shots.mjs <out dir> <quality> <w> <h> <seconds[:yawOffset:pitch] ...>
+import {preview} from 'vite';import {chromium} from 'playwright-core';import fs from 'node:fs'
+const [out,q,w,h,...at]=process.argv.slice(2);fs.mkdirSync(out,{recursive:true});const s=await preview({preview:{port:4199,host:'127.0.0.1'},logLevel:'error'})
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--no-sandbox','--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}),p=await b.newPage({viewport:{width:+w,height:+h}})
+p.on('console',m=>{if(/error|warn/i.test(m.type()))console.log(m.type(),m.text().slice(0,900))});p.on('pageerror',e=>console.log('PAGE',e.message))
+await p.goto(`http://127.0.0.1:4199/?manual&q=${q}`);try{await p.waitForFunction(()=>window.__roof||document.getElementById('play').textContent==='無法開始',null,{timeout:240000})}catch{console.log('timeout')}
+console.log(await p.evaluate(()=>document.getElementById('lead').textContent+' '+JSON.stringify(window.__roof?.state()??null)))
+let clock=0;for(const a of at){const [t,dy='',pi='',frames='14']=a.split(':');const r=await p.evaluate(async([dt,dy,pi,n])=>{const g=window.__roof;document.getElementById('menu').style.display='none';for(let i=0;i<dt*30;i++){g.renderer.render_=0;g.skip=true;g.step(1/30)}const T=performance.now();g.freeze(true,dy===''?null:+dy,pi===''?null:+pi);for(let i=0;i<n;i++)g.frame(performance.now(),1/60);const ms=(performance.now()-T)/n;const x={ms:Math.round(ms),calls:g.renderer.info.render.calls,tris:g.renderer.info.render.triangles,pos:g.player.pos.toArray().map(v=>+v.toFixed(1)),st:g.player.state};return x},[+t-clock,dy,pi,+frames]);clock=+t;await p.screenshot({path:`${out}/${a.replaceAll(':','_')}.png`});await p.evaluate(()=>window.__roof.freeze(false));console.log(a,JSON.stringify(r))}
+await b.close();await s.close()

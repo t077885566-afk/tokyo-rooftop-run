@@ -38,7 +38,7 @@ export function groundMaterial(map,night,tex){
    bump=(n3*fine*.5+n2*mid)*(green>.5?1.:.35);
    float s1=texture2D(scan,p*.42).g,s2=texture2D(scan,p*.09+.3).g;col*=clamp((s1*.9+s2*.9)*1.15,.4,1.6);grit=texture2D(scanN,p*.9).xyz*2.-1.;
    // Rain: hollows and wheel tracks hold water, everything else is damp.
-   float low=gn(p*.21)*.55+gn(p*.9)*.3+(1.-s2)*.3;pool=smoothstep(.55,.64,low+road*.05)*(1.-green)*(1.-kerb);wet=(1.-green)*mix(.5,1.,pool);col*=mix(1.,mix(.6,.42,pool),1.-green);diffuseColor.rgb=col;`)
+   float low=gn(p*.21)*.55+gn(p*.9)*.3+(1.-s2)*.3;pool=smoothstep(.60,.70,low+road*.03)*(1.-green)*(1.-kerb);wet=(1.-green)*mix(.34,1.,pool);col*=mix(1.,mix(.82,.5,pool),1.-green);diffuseColor.rgb=col;`)
    .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(mix(.95,.42-.1*road,1.-green),.035,pool);')
    .replace('#include <normal_fragment_maps>','{vec3 a=dFdx(-vViewPosition),b=dFdy(-vViewPosition),r1=cross(b,normal),r2=cross(normal,a);float det=dot(a,r1);vec3 g=sign(det)*(dFdx(bump)*r1+dFdy(bump)*r2);normal=normalize(abs(det)*normal-g*.05*(1.-pool));normal=normalize(normal+(viewMatrix*vec4(grit.x,0.,grit.y,0.)).xyz*.5*(1.-pool)*fine);}')
    .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.74,.44)*lampLight*night*.35;').replace('#include <opaque_fragment>','#include <opaque_fragment>\n gl_FragColor.a=1.-wet;')
