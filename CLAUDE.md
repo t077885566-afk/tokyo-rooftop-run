@@ -14,3 +14,6 @@
 - 地面必須連續無洞：重裁地圖或重跑 `road.mjs` 後要跑 `ground.mjs`，`tests/ground.test.js` 會檢查。
 - 操控的規則在 `src/control.js` 與 `src/player.js`，邊緣判斷在 `src/edge.js`，改了要跑 `tests/control.test.js` 與 `tests/edge.test.js`（用模擬手指操作，不是自動路線）。
 - 步伐只改 `src/view/gait.js`，動作在 `src/view/character.js`。玩家的每個狀態都要有同名動作。改完跑 `node tools/check/moves.mjs`，看側拍圖和腳底滑動數字。
+- 角色只改 `tools/blender/runner.py`（造型）與 `runner_bake.py`（烘焙，約 16 分鐘），之後跑 `node tools/textures/runner.mjs` 和 `node tools/pack.mjs runner`。骨架不能動，`tests/assets.test.js` 會檢查。
+- 牆上與屋頂的管線在 `tools/map/trims.mjs`，只顯示、不碰撞；順序排在 props 之後。商店室內在 `src/view/inside.js`。
+- 手機畫質的外牆著色器由 `src/view/walls.js` 的 `lean` 減少貼圖讀取；改外牆材質後，兩種畫質都要截圖。

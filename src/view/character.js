@@ -6,10 +6,16 @@ const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),UP=new T.Vector3(0,1,0),Q=()=>new T.
 const frame=(d,p)=>{const y=d.clone().normalize(),z=p.clone().addScaledVector(y,-p.dot(y));if(z.lengthSq()<1e-6)z.set(1,0,0).addScaledVector(y,-y.x);z.normalize();return new T.Matrix4().makeBasis(V().crossVectors(y,z),y,z)}
 const between=(d0,p0,d1,p1)=>Q().setFromRotationMatrix(frame(d1,p1).multiply(frame(d0,p0).transpose()))
 const euler=(x,y,z)=>Q().setFromEuler(new T.Euler(x,y,z,'YXZ'))
+/** Soft dark patches where body and feet are close to the ground: the lamps come from a baked volume and cast no shadow of their own. */
+function contact(){
+ const m=new T.InstancedMesh(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),new T.ShaderMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6,blending:T.CustomBlending,blendSrc:T.ZeroFactor,blendDst:T.SrcColorFactor,blendSrcAlpha:T.ZeroFactor,blendDstAlpha:T.OneFactor,
+  vertexShader:'attribute float dark;varying float vDark;varying vec2 vP;void main(){vP=position.xz*2.;vDark=dark;gl_Position=projectionMatrix*viewMatrix*modelMatrix*instanceMatrix*vec4(position,1.);}',fragmentShader:'varying float vDark;varying vec2 vP;void main(){float k=max(0.,1.-dot(vP,vP));gl_FragColor=vec4(vec3(1.-vDark*k*k),1.);}'}),3)
+ m.geometry.setAttribute('dark',new T.InstancedBufferAttribute(new Float32Array(3),1));m.frustumCulled=false;m.renderOrder=2;return m}
+const PATCH=new T.Matrix4(),TURN=new T.Quaternion(),SPOT=new T.Vector3(),SIZE=new T.Vector3()
 export class Character{
  /** @param floor (x,y,z) -> height of the floor there, or null; puts the feet on steps, slopes and beams */
  constructor(gltf,materials,floor=()=>null){
-  this.floor=floor;this.root=new T.Group();this.tumble=new T.Group();this.model=gltf;this.tumble.add(gltf);this.root.add(this.tumble);this.bones={};this.rest={};this.root.updateMatrixWorld(true)
+  this.floor=floor;this.shade=contact();this.root=new T.Group();this.tumble=new T.Group();this.model=gltf;this.tumble.add(gltf);this.root.add(this.tumble);this.bones={};this.rest={};this.root.updateMatrixWorld(true)
   gltf.traverse(o=>{if(o.isBone){this.bones[o.name]=o;this.rest[o.name]={p:o.getWorldPosition(V()),q:o.getWorldQuaternion(Q())}}if(o.isMesh){o.material=materials(o.material.name);o.castShadow=o.receiveShadow=true;o.frustumCulled=false}})
   const r=this.rest,d=(a,b)=>r[b].p.clone().sub(r[a].p);this.len={arm:d('upperarmL','forearmL').length(),fore:d('forearmL','handL').length(),thigh:d('thighL','shinL').length(),shin:d('shinL','footL').length()}
   this.dir={};for(const s of ['L','R'])Object.assign(this.dir,{['upperarm'+s]:d('upperarm'+s,'forearm'+s),['forearm'+s]:d('forearm'+s,'hand'+s),['thigh'+s]:d('thigh'+s,'shin'+s),['shin'+s]:d('shin'+s,'foot'+s)})
@@ -85,6 +91,10 @@ export class Character{
   this.plant(goal,s,p);const spin=goal.spin??0;this.tumble.rotation.x=spin;this.tumble.position.set(0,.46-.46*Math.cos(spin),-.46*Math.sin(spin));this.apply(goal)
   // Rolling: whatever part is lowest touches the ground, so the figure neither floats nor sinks in.
   if(spin>.01&&spin<Math.PI*2-.01){this.root.updateMatrixWorld(true);let low=9;for(const n in this.bones)low=Math.min(low,this.bones[n].matrixWorld.elements[13]);const w=Math.min(1,Math.sin(spin/2)*2.5);this.tumble.position.y-=(low-this.root.position.y-.1)*w}
+ }
+ /** Called once per picture: puts the contact patches under hips and feet. */
+ settle(){
+  const d=this.shade.geometry.attributes.dark;this.root.updateMatrixWorld(true);TURN.setFromAxisAngle(SIZE.set(0,1,0),this.yaw);[['hips',.95,1.05,.40,.6],['footL',.20,.42,.72,.42],['footR',.20,.42,.72,.42]].forEach(([n,w,l,k,reach],i)=>{const e=this.bones[n].matrixWorld.elements,Y=this.root.position.y,y=this.floor(e[12],Y,e[14]),h=y===null?9:Math.max(0,i?e[13]-y-.09:Y-y);const f=Math.max(0,1-h/reach);d.setX(i,this.root.visible?k*f*f:0);SPOT.set(e[12],(y??-99)+.012,e[14]);SIZE.set(w*(1+h*.6),1,l*(1+h*.6));this.shade.setMatrixAt(i,PATCH.compose(SPOT,TURN,SIZE))});d.needsUpdate=this.shade.instanceMatrix.needsUpdate=true
  }
  /** A foot that is down keeps its place in the world, whatever the body above it does, and stands at the height of the floor there. */
  plant(o,s,p){

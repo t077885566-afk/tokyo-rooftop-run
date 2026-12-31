@@ -61,12 +61,26 @@ def unit(x, z, w, d, h, mat, sh=2.55):  # shop front body: piers, slab, ceiling
     for q in (-1, 1): k.box((x+q*(w/2-.12), d/2, h/2), (.24, d, h), mat, .012)
     k.box((x, d/2, sh+(h-sh)/2), (w, d, h-sh), mat, .012); k.box((x, d/2+.04, .06), (w, d+.08, .12), 'Tile', .01)
 
+def inside(name, w, h, y=.12, z0=.12): b = bmesh.new(); f = b.faces.new([b.verts.new(p) for p in ((w/2, y, z0), (-w/2, y, z0), (-w/2, y, z0+h), (w/2, y, z0+h))]); f.normal_update(); b.verts.index_update(); L = b.loops.layers.uv.new('u'); [setattr(l[L], 'uv', (l.vert.co.x, l.vert.co.z-z0)) for l in f.loops]; k.merge(b, name, keep_uv=L)
+def goods(c, w, row, h=.3, flip=False, axis='y'):
+    """A facing of invented goods, standing upright; rows of tools/signs/goods.mjs."""
+    b = bmesh.new(); L = b.loops.layers.uv.new('u'); q = -1 if flip else 1; co = [(w/2*q, 0, 0), (-w/2*q, 0, 0), (-w/2*q, 0, h), (w/2*q, 0, h)]
+    if axis == 'x': co = [(0, -p[0], p[2]) for p in co]
+    f = b.faces.new([b.verts.new(p) for p in co]); f.normal_update(); u0 = R.random()
+    for lo, (u, v) in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))): lo[L].uv = (u0+(1-u)*w/2.56 if False else u0-u*w/2.56+w, 1-((row+1-v*h/.32*.97)/8-.002))
+    b.verts.index_update(); k.merge(b, 'Goods', Matrix.Translation(c), keep_uv=L)
+def rack(x, y, w, rows, z0=.12, d=.36, gap=.32):
+    """Free-standing shelf seen from the street: boards, uprights, goods in two layers so that they have depth."""
+    k.box((x, y-d/2, z0+len(rows)*gap/2), (w, .02, len(rows)*gap+.1), 'White', 0)
+    for i in range(len(rows)+1): k.box((x, y, z0+i*gap), (w, d, .018), 'White', .002); k.box((x, y+d/2+.004, z0+i*gap), (w, .008, .036), 'Lemon' if i % 3 == 1 else 'White', 0) if i < len(rows) else None
+    for q in (-w/2, w/2): k.box((x+q, y, z0+len(rows)*gap/2), (.024, d, len(rows)*gap), 'White', .002)
+    for i, a in enumerate(rows): goods((x, y+d/2-.04, z0+i*gap+.012), w-.04, a, .29); goods((x, y+.02, z0+i*gap+.012), w-.04, a, .29)
 # --- ヨリミチ, convenience store -------------------------------------------------
 wall(28.44, -61.0, .998, .068, 5.06); W = 9.0; D = 1.7; unit(0, 0, W, D, 3.7, 'White', 2.72)
 k.sign('konbini', (0, D+.13, 3.18), 8.8, .99); k.box((0, D+.06, 3.18), (8.9, .13, 1.05), 'White', .02); k.box((0, D/2, 2.68), (W-.5, D-.1, .05), 'White')
-k.sign('shelves', (2.0, .12, 1.4), 4.5, 2.5, 'Sign'); k.sign('shelves', (-2.3, .12, 1.4), 4.1, 2.5, 'Sign')
+inside('InsideShop', 8.6, 2.5)
 for x in (-3.2, -1.1, 1.1, 3.2): k.box((x, D/2+.1, 2.63), (1.7, .16, .04), 'LampCool', 0)
-for x in (-3, -1.2, 2.9): k.box((x, .75, .7), (1.3, .42, 1.3), 'White', .01); k.sign('shelves', (x, .965, .72), 1.26, 1.2, 'Sign')
+rack(-3.1, 1.12, 2.1, (5, 5, 5)); rack(3.1, 1.12, 2.1, (3, 2, 1)); rack(-.95, .62, .9, (2, 4, 0, 1)); k.box((1.35, .70, .62), (1.3, .5, 1.0), 'White', .02); k.box((1.35, .70, 1.14), (1.36, .56, .04), 'Alu', .006); k.box((1.1, .74, 1.30), (.34, .26, .28), 'Black', .02); k.box((1.1, .885, 1.33), (.26, .01, .17), 'LampCool', 0); goods((1.72, .82, 1.16), .42, 4, .16)
 glass((-2.95, D-.05, 1.37), 2.7, 2.5, mull=2); glass((2.95, D-.05, 1.37), 2.7, 2.5, mull=2); glass((0, D-.12, 1.37), 3.0, 2.5, mull=3); k.box((0, D-.1, 2.66), (3.1, .12, .1), 'Alu')
 for x in (-2.95, 2.95): k.box((x, D-.015, .62), (2.6, .006, .1), 'Plum', 0); k.box((x, D-.015, .74), (2.6, .006, .05), 'Lemon', 0)
 k.sign('poster_b', (-3.6, D+.0, 1.75), .55, .56, 'SignSoft'); k.sign('poster_a', (3.7, D+.0, 1.75), .55, .56, 'SignSoft')
@@ -78,7 +92,7 @@ bicycle(-3.0, D+.75, .15, 'Red'); bicycle(-3.75, D+.75, .1, 'White')
 # --- 月あかり, izakaya -----------------------------------------------------------
 wall(28.27, -70.0, .994, .106, 5.12); W = 6.7; D = 1.1; unit(0, 0, W, D, 3.55, 'DarkWood', 2.45)
 k.sign('izakaya', (0, D+.11, 3.02), 5.9, .84); k.box((0, D+.05, 3.02), (6.1, .1, .98), 'DarkWood')
-k.sign('bar_inside', (0, .1, 1.3), 6.2, 2.2, 'Sign')
+inside('InsideBar', 6.2, 2.36)
 for i in range(27):  # lattice
     x = -3.05+i*.075*1.0
     if x < -.95: k.box((x, D-.04, 1.28), (.028, .04, 2.2), 'DarkWood', .003)
@@ -104,7 +118,7 @@ lantern(3.55, D+.5, 1.75, 'l_yakitori', 1.7); k.tube([(3.55, D-.1, 2.62), (3.55,
 crate(-2.7, D+.3, .12, .1, 'Lemon'); crate(-2.68, D+.3, .44, -.08, 'Lemon'); crate(-2.15, D+.33, .12, .3, 'Red'); aboard(1.7, D+.8, 'm_today', .25); planter(2.6, D+.4); planter(-1.35, D+.35)
 # --- 麺処 ひのや, noodles ---------------------------------------------------------
 wall(28.14, -48.0, .997, .072, 5.18); W = 6.9; D = .9; unit(0, 0, W, D, 3.5, 'Brick', 2.45)
-k.sign('ramen', (0, D+.1, 2.98), 6.4, .9); k.box((0, D+.05, 2.98), (6.5, .09, .98), 'Red'); k.sign('bar_inside', (0, .1, 1.3), 6.4, 2.2)
+k.sign('ramen', (0, D+.1, 2.98), 6.4, .9); k.box((0, D+.05, 2.98), (6.5, .09, .98), 'Red'); inside('InsideNoodle', 6.4, 2.36)
 for s in (-1, 1): glass((s*2.15, D-.05, 1.5), 2.1, 1.7, 'DarkWood', 4); k.box((s*2.15, D-.05, .33), (2.2, .1, .5), 'DarkWood')
 glass((0, D-.1, 1.25), 1.9, 2.3, 'DarkWood', 4)
 b = [(-W/2, D+.05, 2.52), (-W/2, D+1.0, 2.2), (W/2, D+1.0, 2.2), (W/2, D+.05, 2.52)]; k.quad(b, 'Red'); k.quad([(p[0], p[1], p[2]-.02) for p in reversed(b)], 'Red')
@@ -113,14 +127,13 @@ for x in (-1.2, 1.2): lantern(x, D+.55, 1.85, 'l_yakitori', 1.15)
 aboard(-2.3, D+.75, 'm_ramen', -.2); bicycle(2.3, D+.7, .1, 'Plum'); crate(3.0, D+.3, .0, .2, 'Red')
 # --- あおばと薬局 -----------------------------------------------------------------
 wall(27.85, -38.2, .995, .102, 5.2); W = 7.4; D = .9; unit(0, 0, W, D, 3.55, 'White', 2.6); k.sign('drug', (0, D+.1, 3.08), 6.6, .93); k.box((0, D+.05, 3.08), (6.8, .09, 1.0), 'White')
-k.sign('shelves', (0, .1, 1.35), 6.9, 2.4); glass((-2.2, D-.05, 1.3), 2.5, 2.5, mull=2); glass((2.2, D-.05, 1.3), 2.5, 2.5, mull=2); glass((0, D-.12, 1.3), 1.9, 2.5, mull=2)
+inside('InsideDrug', 6.9, 2.45); rack(-2.2, .52, 2.2, (7, 7, 3), d=.3); rack(2.2, .52, 2.2, (3, 7, 7), d=.3); glass((-2.2, D-.05, 1.3), 2.5, 2.5, mull=2); glass((2.2, D-.05, 1.3), 2.5, 2.5, mull=2); glass((0, D-.12, 1.3), 1.9, 2.5, mull=2)
 for x in (-2, 0, 2): k.box((x, D/2, 2.56), (1.6, .14, .04), 'LampCool', 0)
 for i in range(4):  # sale wagons in front of the window
     x = -2.9+i*.64; k.box((x, D+.4, .74), (.56, .42, .22), ('Lemon', 'White', 'Red', 'White')[i], .012); k.box((x, D+.4, .845), (.5, .36, .02), 'Black', 0)
     for a in (-.24, .24):
         for q in (-.17, .17): k.tube([(x+a, D+.4+q, .06), (x+a, D+.4+q, .64)], .013, 'Steel', 6); k.lathe((x+a, D+.4+q, .0), [(.0, 0), (.03, 0), (.03, .05), (0, .06)], 'Rubber', 8)
-    for a in range(5):
-        for q in range(3): k.box((x-.19+a*.095, D+.4-.11+q*.11, .9+.012*((a*3+q+i) % 3)), (.075, .07, .12), ('White', 'Blue', 'Lemon', 'Red', 'Plum', 'White')[(a+q*2+i) % 6], .004)
+    for q in range(3): goods((x, D+.29+q*.10, .80), .49, (3, 7, 2, 7)[i], .25); goods((x, D+.28+q*.10, .80), .49, (3, 7, 2, 7)[i], .25, True)
     k.box((x, D+.62, 1.02), (.3, .008, .16), 'Lemon' if i % 2 else 'White', 0)
 # --- しゃぼん, laundry -------------------------------------------------------------
 wall(27.06, -26.0, .995, .100, 5.22); W = 8.0; D = 1.4; unit(0, 0, W, D, 3.4, 'White', 2.5); k.sign('laundry2', (0, D+.1, 2.93), 4.4, .82); k.box((0, D+.05, 2.93), (7.8, .09, .9), 'Blue')
@@ -133,7 +146,7 @@ glass((-2.4, D-.05, 1.27), 2.9, 2.4, mull=2); glass((2.4, D-.05, 1.27), 2.9, 2.4
 # --- machines and a stand-up bar by the last house ----------------------------------
 wall(22.4, -16.6, .994, .106, 5.24); 
 for i, n in enumerate(('a', 'b', 'a')): vending(2.6-i*1.12, 2.4, n)
-block((-1.9, 1.5, 1.2), (3.4, .9, 2.4)); light((-1.9, 2.4, 1.9), WARM, 14, 7); k.box((-1.9, 1.35, 1.5), (3.4, .12, 3.0), 'DarkWood'); k.sign('bar_inside', (-1.9, 1.42, 1.35), 2.6, 1.3); k.box((-1.9, 1.75, 1.0), (3.2, .6, .06), 'Wood')
+block((-1.9, 1.5, 1.2), (3.4, .9, 2.4)); light((-1.9, 2.4, 1.9), WARM, 14, 7); k.box((-1.9, 1.35, 1.5), (3.4, .12, 3.0), 'DarkWood'); k.box((-1.9, 1.44, 1.72), (2.9, .04, 1.0), 'Black', 0); [(k.box((-1.9, 1.52, z), (2.8, .16, .025), 'Wood', .003), goods((-1.9, 1.56, z+.015), 2.7, 6, .31)) for z in (1.28, 1.70)]; [k.box((-3.0+i*.31, 1.475, 2.22), (.13, .006, .26), 'SheetPaper', 0) for i in range(8)]; [k.lathe((-2.9+i*.62, 1.78, 1.03), [(.028, 0), (.036, .11), (.034, .11), (.0, .02)], 'Bottle', 10) for i in range(4)]; k.box((-1.9, 1.75, 1.0), (3.2, .6, .06), 'Wood')
 for x in (-3.0, -1.9, -.8): lantern(x, 1.75, 2.3, 'l_izakaya', .95); k.lathe((x, 2.35, 0), [(.16, 0), (.16, .02), (.02, .03), (.02, .66), (.15, .68), (.15, .73), (0, .74)], 'Steel', 14)
 # --- projecting signs -------------------------------------------------------------
 for x, z, nx, nz, y, name, out in ((28.33, -73.6, .994, .106, 9.8, 'izakaya', 1.75), (28.62, -66.3, .998, .068, 10.6, 'karaoke', 1.35), (28.62, -66.3, .998, .068, 14.2, 'hotel', 1.35), (28.2, -56.2, .998, .068, 9.7, 'dental', .75), (28.2, -56.2, .998, .068, 13.2, 'juku', .75), (28.42, -51.7, .997, .072, 9.6, 'ramen', 1.7), (27.95, -44.0, .997, .072, 9.6, 'yakitori', 1.75), (27.6, -34.3, .995, .102, 9.7, 'cafe', 1.6), (27.4, -30.9, .995, .1, 11.4, 'mahjong', 1.7), (26.4, -21.4, .995, .1, 10.2, 'seitai', 1.7), (22.9, -21.2, .994, .106, 11.2, 'bar', 1.9), (22.0, -11.9, .994, .106, 9.6, 'park', 1.7)):

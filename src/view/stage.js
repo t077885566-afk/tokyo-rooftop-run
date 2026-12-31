@@ -9,18 +9,20 @@ import {cells} from '../walls.js'
 import {Walls} from './walls.js'
 import {Props} from './props.js'
 import {marks} from './marks.js'
+import {insideMaterial} from './inside.js'
 import {LightGrid,unpack} from './light.js'
 import {workLights,houseLights,standAt} from '../lamps.js'
 import {split,showNear,group,sphere} from './lod.js'
 import plan from '../facades.json'
 import green from '../green.json'
 import equipment from '../props.json'
+import trims from '../trims.json'
 import signsOnCourse from '../marks.json'
 const MOON=new T.Vector3(-.46,.62,-.5).normalize()
 const SKY=`varying vec3 vDir;uniform sampler2D rainGrain;uniform vec3 moonDir;uniform float time;
- void main(){vec3 d=normalize(vDir);float h=max(d.y,0.);vec3 c=mix(vec3(.105,.072,.075),vec3(.018,.028,.056),1.-exp(-h*5.5));c=mix(c,vec3(.0045,.008,.021),smoothstep(.12,.85,h));
+ void main(){vec3 d=normalize(vDir);float h=max(d.y,0.);float az=atan(d.x,d.z),town=.62+.30*sin(az*1.+1.9)+.16*sin(az*3.+.6)+.08*sin(az*7.);vec3 c=mix(vec3(.118,.080,.066),vec3(.020,.026,.046),1.-exp(-h*4.6));c=mix(c,vec3(.0050,.0082,.0195),smoothstep(.10,.80,h));c+=vec3(.058,.036,.026)*town*exp(-h*11.)+vec3(.007,.006,.009)*town*exp(-h*3.);
   vec2 p=d.xz/(h+.16);float a=texture2D(rainGrain,p*.022+time*.00035).r*.55+texture2D(rainGrain,p*.061-time*.0005).r*.3+texture2D(rainGrain,p*.17).r*.15,cl=smoothstep(.44,.7,a)*smoothstep(.0,.16,h);
-  float m=max(dot(d,moonDir),0.);vec3 lit=mix(vec3(.062,.045,.05),vec3(.026,.033,.05),smoothstep(.05,.6,h))+vec3(.22,.26,.34)*pow(m,18.)*.5;c=mix(c,lit,cl*.82);
+  float m=max(dot(d,moonDir),0.);vec3 lit=mix(vec3(.078,.054,.046)*(.6+.7*town),vec3(.026,.032,.047),smoothstep(.05,.6,h))+vec3(.22,.26,.34)*pow(m,18.)*.5;c=mix(c,lit,cl*.82);
   c+=vec3(.7,.82,1.)*(smoothstep(.99965,.99985,m)*5.+pow(m,900.)*.8+pow(m,60.)*.05)*(1.-cl*.8);
   vec3 s=floor(d*230.);float st=fract(sin(dot(s,vec3(12.9,78.2,37.7)))*43758.5);c+=step(.9986,st)*smoothstep(.25,.7,h)*(1.-cl)*.16;gl_FragColor=vec4(c,1.);}`
 /** Surfaces of the Blender models: name -> scan, tint, tiling (per metre) and response. */
@@ -28,7 +30,7 @@ const M={
  Steel:['metal',0xb8bcc0,1,{metalness:.95,roughness:.42}],SteelDark:['metal',0x2c2e31,1,{metalness:.75,roughness:.5}],Galv:['concrete',0xc4c9cc,.8,{metalness:.85,roughness:.46}],Alu:['metal',0xd2d5d7,2,{metalness:.9,roughness:.34}],
  Tread:['metal',0x707478,3,{metalness:.85,roughness:.5}],Orange:['concrete',0xf0560c,.6,{metalness:.15,roughness:.42}],Concrete:['concrete',0xb5b2aa,.4,{roughness:.8,wet:.35}],Panel:['concrete',0x9a9c9a,.7,{roughness:.8}],PanelB:['concrete',0x7c8082,.7,{roughness:.8}],
  Wood:['wood',0xffffff,.8,{roughness:.7}],DarkWood:['darkwood',0xa27a62,.9,{roughness:.55}],White:['concrete',0xf4f3ee,.35,{roughness:.42}],Red:['concrete',0xb4231a,.5,{roughness:.45}],Blue:['concrete',0x1b62a8,.5,{roughness:.42}],Plum:['concrete',0x5b2a86,.5,{roughness:.4}],Lemon:['concrete',0xf2c21e,.5,{roughness:.45}],
- Black:['concrete',0x17181a,1,{roughness:.5}],Rubber:['concrete',0x141516,2,{roughness:.85}],Clay:['clay',0xc98a62,2,{roughness:.8}],Tile:['tile',0x8a867e,1,{roughness:.35,wet:.5}],Brick:['brick',0xd0b8a8,.6,{roughness:.85}],RoofTile:['concrete',0x3c4247,1.2,{roughness:.4,metalness:.1}],
+ Black:['concrete',0x17181a,1,{roughness:.5}],Rubber:['concrete',0x141516,2,{roughness:.85}],Clay:['clay',0xc98a62,2,{roughness:.8}],Tile:['tile',0x8a867e,1,{roughness:.35,wet:.5}],Brick:['brick',0xa08478,1.7,{roughness:.85}],RoofTile:['concrete',0x3c4247,1.2,{roughness:.4,metalness:.1}],
  HoldA:['concrete',0xe2402a,3,{roughness:.62}],HoldB:['concrete',0x22a3c9,3,{roughness:.62}],HoldC:['concrete',0xf6b21a,3,{roughness:.62}],Leaf:[null,0x2c4a22,1,{roughness:.55,side:T.DoubleSide}],Bottle:[null,0x3a1c08,1,{roughness:.08}],Cable:[null,0x0c0d0e,1,{roughness:.6}],
  Sheet:['fabric',0xe9e6dd,3,{roughness:.9,side:T.DoubleSide}],SheetB:['fabric',0x5c7fa6,3,{roughness:.9,side:T.DoubleSide}],SheetC:['fabric',0xc98a8a,3,{roughness:.9,side:T.DoubleSide}],Cell:[null,0x070d1c,1,{roughness:.08,metalness:.5}],
  Jacket:['fabric',0x566673,5,{roughness:1,matte:1}],Trousers:['fabric',0x857d6a,5,{roughness:1,matte:1}],Pack:['fabric',0x9a4a1e,7,{roughness:.95,matte:1}],Strap:['fabric',0x1c1e20,12,{roughness:.95,matte:1}],Glove:['fabric',0x222427,12,{roughness:.95,matte:1}],Mask:['fabric',0x1c1f23,12,{roughness:1,matte:1}],Skin:[null,0xb07a5c,1,{roughness:.55}],Shoe:['fabric',0xd8d5cc,16,{roughness:.6}],Sole:[null,0xf0560c,1,{roughness:.6}]
@@ -47,7 +49,7 @@ export class Stage{
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),model=async n=>(await loader.parseAsync(await get(n),'')).scene
   const tex=this.tex={grain:grain()},sets=['concrete','brick','darkwood','tile','clay','metal','wood','asphalt']
   const jobs=[model('district.glb'),model('street.glb'),model('course.glb'),model('runner.glb'),model('equipment.glb'),model('road.glb'),model('walls.glb'),get('kit.bin'),get('light.bin').then(unpack),get('trees.bin'),image('ground.webp',false,{wrapS:T.ClampToEdgeWrapping,wrapT:T.ClampToEdgeWrapping}).then(t=>(tick('ground.webp'),t)),image('signs.webp',true,{anisotropy:16}).then(t=>(tick('signs.webp'),t)),
-   Promise.all([...sets.flatMap(s=>[['col',1],['nor',0],['orm',0]].map(async([k,c])=>{tex[s+'_'+k]=await image(`tex/${s}_${k}.webp`,!!c)})),image('tex/fabric_nor.webp',false).then(t=>{tex.fabric_nor=t}),image('tex/asphalt_wear.webp',false).then(t=>{tex.asphalt_wear=t}),image('tex/marks.webp',false).then(t=>{tex.marks=t})]).then(()=>tick('tex'))]
+   Promise.all([...sets.flatMap(s=>[['col',1],['nor',0],['orm',0]].map(async([k,c])=>{tex[s+'_'+k]=await image(`tex/${s}_${k}.webp`,!!c)})),image('tex/fabric_nor.webp',false).then(t=>{tex.fabric_nor=t}),image('tex/asphalt_wear.webp',false).then(t=>{tex.asphalt_wear=t}),image('tex/marks.webp',false).then(t=>{tex.marks=t}),image('tex/goods.webp',true).then(t=>{tex.goods=t}),...['col','nor','orm','mask'].map(async k=>{tex['runner_'+k]=await image(`tex/runner_${k}${this.level||k==='mask'?'':'_s'}.webp`,k==='col')})]).then(()=>tick('tex'))]
   const [city,shops,kit,runner,tops,roadway,modules,plantBin,lightBin,treeBin,field,signs]=await Promise.all(jobs);tex.signs=signs;tex.road=field;this.runner=runner;const S=this.scene
   this.night={value:1};this.facade=facadeMaterial(this.level?1024:512,[2,6,10][this.level],tex);const wall=this.facade.material,box=plantMaterial(this.night,tex),paint=paintMaterial(this.night),leaves=treeMaterial(this.night)
   const near=[];city.updateMatrixWorld(true);city.traverse(o=>{if(!o.isMesh)return;const g=o.name;if(g==='shell')o.visible=false;else if(g==='near'||g==='far'||g==='upper'){o.material=wall;o.receiveShadow=o.castShadow=g!=='far'}else if(/^(ground|fill|skirt)$/.test(g)){o.material=this.land??=groundMaterial(this.night,tex);o.receiveShadow=true}else{o.material=paint;o.receiveShadow=true}if(/^(near|shell|ground|fill|skirt)$/.test(g))near.push(o)})
@@ -58,10 +60,10 @@ export class Stage{
   this.boxes.push(...plan.steps);this.wallCells=cells(plan.walls);this.walls=new Walls(this.wallCells,modules,tex,this.night,this.level);S.add(this.walls.group)
   // outdoor units near the route get a real model; the box stays for collision
   const unit=k=>k.kind===1&&k.h>1.4&&k.h<1.7&&k.l<1.1&&k.d<1.1,units=this.boxes.filter(unit).map(k=>({type:'vrf',pos:[k.x,k.y,k.z],base:k.y,yaw:k.yaw+(k.l<k.d?Math.PI/2:0)}))
-  this.props=new Props([...roofs,...equipment.props,...units],tops,tex,this.night,this.level,equipment.wires);S.add(this.props.group,marks(signsOnCourse,tex,this.night))
+  this.props=new Props([...roofs,...equipment.props,...trims,...units],tops,tex,this.night,this.level,equipment.wires);S.add(this.props.group,marks(signsOnCourse,tex,this.night))
   for(const cell of group(this.boxes.filter(k=>!unit(k)),110)){const m=plant(cell,box);m.geometry.boundingSphere=sphere(cell,14);m.frustumCulled=true;S.add(m)}
   S.add(plant([...readBoxes(treeBin),...green],leaves,treeGeometry([14,22,28][this.level])))
-  const dress=root=>{root.traverse(o=>{if(o.isMesh){o.material=this.material(o.material.name);o.castShadow=!(this.level?/Lamp|Sign|Glass|Cable/:/Lamp|Sign|Glass|Cable|Bottle|Rubber|Steel$|Black|Leaf|Hold|Tread|Alu|Lemon|Iron/).test(o.material.name);o.receiveShadow=true}});S.add(root)};dress(shops);dress(kit);dress(roadway);roadway.traverse(o=>{if(o.isMesh)o.castShadow=/Kerb/.test(o.material.name)})
+  const dress=root=>{root.traverse(o=>{if(o.isMesh){o.material=this.material(o.material.name);o.castShadow=!(this.level?/Lamp|Sign|Glass|Cable|Inside|Goods|Sheet/:/Lamp|Sign|Glass|Cable|Inside|Goods|Sheet|Bottle|Rubber|Steel$|Black|Leaf|Hold|Tread|Alu|Lemon|Iron/).test(o.material.name);o.receiveShadow=true}});S.add(root)};dress(shops);dress(kit);dress(roadway);roadway.traverse(o=>{if(o.isMesh)o.castShadow=/Kerb/.test(o.material.name)})
   city.traverse(o=>{if(o.name==='far')this.farCity=o});for(const o of split(this.farCity,550))o.renderOrder=3
   const big=[];roadway.traverse(o=>{if(o.isMesh&&o.geometry.index.count>9000)big.push(o)});this.cells=big.flatMap(o=>split(o,70,/Iron|Tactile/.test(o.material.name)?45:110))
   const sky=this.sky=new T.Mesh(new T.SphereGeometry(1500,48,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{rainGrain:{value:tex.grain},moonDir:{value:MOON},time:this.time},vertexShader:'varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position.z=gl_Position.w*.999999;}',fragmentShader:SKY}));sky.frustumCulled=false;sky.renderOrder=5;S.add(sky)
@@ -71,12 +73,16 @@ export class Stage{
  get shared(){return [...Object.values(this.tex),...this.facade.textures,...this.grid.textures]}
  material(name){
   name=name.split('.')[0];if(this.mats.has(name))return this.mats.get(name);const t=this.tex;let m
+  if(name==='Runner')m=this.figure();else
   if(/^(Road(Paint|Mark)|Patch(Old)?|Seal|Gutter|Kerb|Base|Apron|Iron|IronB|Tactile)$/.test(name))m=roadPart(name,this.night,t)
   else if(/^Lamp/.test(name))m=new T.MeshBasicMaterial({color:new T.Color(...{LampWarm:[7,3.9,1.7],LampCool:[6,7,7.6],LampStreet:[17,12.5,7.5],LampRed:[14,.9,.4]}[name])})
-  else if(name==='Sign')m=new T.MeshStandardMaterial({color:0x222222,map:t.signs,emissive:0xffffff,emissiveMap:t.signs,emissiveIntensity:1.75,roughness:.35})
+  else if(/^Inside/.test(name))m=insideMaterial({InsideShop:'shop',InsideDrug:'drug',InsideBar:'bar',InsideNoodle:'noodle'}[name],t,this.night)
+  else if(name==='Goods')m=new T.MeshStandardMaterial({map:t.goods,emissive:0xffffff,emissiveMap:t.goods,emissiveIntensity:.16,roughness:.5,side:T.DoubleSide})
+  else if(name==='SheetPaper')m=new T.MeshStandardMaterial({color:0xd8c496,emissive:0x6b5530,emissiveIntensity:.35,roughness:.9})
+  else if(name==='Sign')m=new T.MeshStandardMaterial({color:0x222222,map:t.signs,emissive:0xffffff,emissiveMap:t.signs,emissiveIntensity:1.3,roughness:.35})
   else if(name==='SignSoft')m=new T.MeshStandardMaterial({map:t.signs,emissive:0xffffff,emissiveMap:t.signs,emissiveIntensity:.16,roughness:.6})
   else if(name==='Cloth')m=new T.MeshStandardMaterial({map:t.signs,emissive:0xffb070,emissiveMap:t.signs,emissiveIntensity:.3,roughness:.9,side:T.DoubleSide,normalMap:t.fabric_nor,normalScale:new T.Vector2(.4,.4)})
-  else if(name==='Glass')m=new T.MeshStandardMaterial({color:0x9fb4b8,transparent:true,opacity:.16,roughness:.04,metalness:.2,depthWrite:false,side:T.DoubleSide,envMapIntensity:1.6})
+  else if(name==='Glass')m=new T.MeshStandardMaterial({color:0x2c3436,transparent:true,opacity:.13,roughness:.05,metalness:0,depthWrite:false,side:T.DoubleSide,envMapIntensity:1.5})
   else if(name==='Reflect')m=new T.MeshStandardMaterial({color:0xf0f2ee,emissive:0xbfd0d8,emissiveIntensity:.22,roughness:.5,metalness:0})
   else if(name==='Hazard'){m=new T.MeshStandardMaterial({color:0xffffff,roughness:.5});m.onBeforeCompile=s=>{s.vertexShader='varying vec3 vP;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvP=(modelMatrix*vec4(transformed,1.)).xyz;');s.fragmentShader='varying vec3 vP;\n'+s.fragmentShader.replace('#include <map_fragment>','float q=(vP.x+vP.y+vP.z)*5.;float w=fwidth(q);float k=smoothstep(.5-w,.5+w,abs(fract(q)-.5)*2.);diffuseColor.rgb=mix(vec3(.95,.62,.02),vec3(.018),k);')}}
   else{
@@ -87,6 +93,14 @@ export class Stage{
   }
   m.name=name;this.mats.set(name,m);return m
  }
+ /** The runner: baked colour, relief and response; the weave of the cloth is laid over it close up. */
+ figure(){const t=this.tex,m=new T.MeshPhysicalMaterial({map:t.runner_col,normalMap:t.runner_nor,roughnessMap:t.runner_orm,aoMap:t.runner_orm,roughness:1,metalness:0,specularIntensity:.55});m.normalScale.setScalar(1.15)
+  m.onBeforeCompile=s=>{s.uniforms.kinds={value:t.runner_mask};s.uniforms.weave={value:t.fabric_nor};s.uniforms.night=this.night
+   s.fragmentShader='uniform sampler2D kinds,weave;uniform float night;vec3 kind;\n'+s.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\n kind=texture2D(kinds,vMapUv).rgb;{vec3 w=texture2D(weave,vMapUv*46.).xyz;float n=1.-smoothstep(.0006,.0030,length(fwidth(vMapUv)));diffuseColor.rgb*=1.+(w.x+w.y-1.)*.9*kind.r*n;}')
+    .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>').replace('#include <metalnessmap_fragment>','float metalnessFactor=kind.g;')
+    .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n{vec2 w=texture2D(weave,vMapUv*46.).xy*2.-1.;normal=normalize(normal+(normalize(dFdx(vViewPosition))*w.x+normalize(dFdy(vViewPosition))*w.y)*.10*kind.r);}')
+    // a little sky catches the nap of the cloth, tape throws the street light back
+    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.040,.052,.075)*pow(1.-max(dot(normal,normalize(vViewPosition)),0.),3.5)*(1.-kind.b)*(.4+.6*kind.r)+vec3(.30,.33,.35)*kind.b*night;')};m.customProgramCacheKey=()=>'runner-baked';return m}
  /** The concrete scan used as wear on painted parts: brightness only, centred on one. */
  neutral(m){const old=m.onBeforeCompile;m.onBeforeCompile=(s,r)=>{old?.call(m,s,r);s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>','float wear=texture2D(map,vMapUv).g;diffuseColor.rgb*=clamp(mix(1.,wear*2.35,.62),.3,1.35);')};m.customProgramCacheKey=()=>'neutral'+(m.userData.wet??'')}
  /** Weave and wear in the colour itself, so cloth does not read as a smooth shell. */

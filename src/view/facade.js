@@ -80,7 +80,7 @@ export function facadeMaterial(size,anisotropy,tex){
   s.vertexShader=s.vertexShader.replace('varying vec2 vCell','varying vec3 vAt;varying vec2 vCell').replace('vAbove=at.y;','vAbove=at.y;vAt=at;')
   s.fragmentShader='uniform sampler2DArray facadeColor,facadeRelief;uniform sampler2D scan,scanN,rainGrain;uniform float night;varying vec3 vAt;\n'+varying+`
    float h1(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
-   vec4 relief;float windowOn,wet=0.,pool=0.;vec3 lamp,grit;
+   vec4 relief;float windowOn,wet=0.,pool=0.,roofRough=.8;vec3 lamp,grit;
   `+s.fragmentShader.replace('#include <map_fragment>',`
    float packed=floor(vInfo.x+.5),layer=mod(packed,16.),footing=floor(packed/16.);bool roofed=vInfo.y>254.5;
    float level=floor(vCell.y),far=max(fwidth(vCell.x),fwidth(vCell.y));bool street=!roofed&&level<1.;
@@ -96,16 +96,16 @@ export function facadeMaterial(size,anisotropy,tex){
    vec4 paint=textureGrad(facadeColor,vec3(st,layer),dx,dy);
    bool crown=!roofed&&!street&&level>=max(vInfo.y,1.); // strip above the last full storey
    if(crown){paint=vec4(vec3(.66),1.);relief=vec4(0.,.5,.5,0.);}
-   vec3 own=pow(vTint.rgb,vec3(2.2));own=mix(vec3(dot(own,vec3(.3,.59,.11))),own,.5);
+   vec3 own=pow(vTint.rgb,vec3(2.2));own=mix(vec3(dot(own,vec3(.3,.59,.11))),own,.5);float who=h1(vec3(vInfo.z,17.,3.)),who2=h1(vec3(vInfo.z,5.,11.));if(!roofed)own*=mix(.62,1.18,who)*mix(vec3(.94,.98,1.07),vec3(1.07,1.,.91),who2);
    diffuseColor.rgb*=mix(paint.rgb,paint.rgb*own*1.45,paint.a);
    // Rooms: seeded per building, storey and bay, so no two walls share a pattern.
    vec2 room=floor(st*4.);float kind=layer;vec3 key=vec3(floor(vCell.x),level,vInfo.z);
    float r=h1(key+.7),storeyOn=h1(vec3(level,vInfo.z,3.)),office=step(.5,kind)*step(kind,3.5)+step(8.5,kind)*step(kind,9.5);
    float busy=kind>10.5&&kind<11.5?.5:kind>11.5&&kind<12.5?.62:kind>6.5&&kind<7.5?.58:kind>7.5&&kind<8.5?.4:office>.5?(storeyOn>.62?.82:.09):kind>9.5&&kind<10.5?.1:.34;
-   float near=1.-smoothstep(.35,1.1,far);windowOn=mix(busy*.8,step(r,busy),near);
+   busy*=mix(.35,1.45,who2);float near=1.-smoothstep(.35,1.1,far);windowOn=mix(busy*.8,step(r,busy),near);
    float tone=h1(key+9.1);vec3 warm=vec3(1.,.66,.34),cool=vec3(.82,.93,1.),white=vec3(1.,.85,.64);
    lamp=office>.5?mix(cool,white,step(.66,h1(vec3(vInfo.z,level,7.)))):mix(warm,white,step(.55,tone));lamp=mix(lamp,mix(white,warm,.35),1.-near);
-   lamp*=mix(.7,.3+.85*h1(key+4.4),near);float inside=fract(vCell.y);lamp*=mix(1.,.55+.7*smoothstep(.2,.8,inside),near);
+   lamp*=mix(.62,.12+.95*pow(h1(key+4.4),1.7),near);float inside=fract(vCell.y);lamp*=mix(1.,.55+.7*smoothstep(.2,.8,inside),near);
    #ifdef ROOMS
    if(near>.05&&relief.r>.5&&windowOn>.3&&!roofed&&vCell.y>0.){ // lit rooms have a ceiling lamp, walls and a floor behind the pane
     vec3 e=normalize(vFacade),fn=normalize(cross(vAlong,vUpward));vec3 d=vec3(dot(e,vAlong),dot(e,vUpward),max(.06,abs(dot(e,fn))));vec2 half2=vec2(1.6,1.5),p2=(fract(vCell)-.5)*2.*half2;
@@ -122,9 +122,22 @@ export function facadeMaterial(size,anisotropy,tex){
    vec3 s1=texture2D(scan,plane*.31).rgb,s2=texture2D(scan,plane*.083+.37).rgb;float tone2=dot(s1,vec3(.4))+dot(s2,vec3(.5));
    grit=texture2D(scanN,plane*.31).xyz*2.-1.;
    diffuseColor.rgb*=mix(vec3(1.),vec3(clamp(tone2*1.75,.35,1.7)),(1.-relief.r)*.9);
-   if(!roofed){float streak=texture2D(rainGrain,vec2(plane.x*.021,plane.y*.0016+floor(vInfo.z)*.13)).r;diffuseColor.rgb*=1.-.26*smoothstep(.42,.85,streak)*(1.-relief.r);wet=.18;}
-   else{float g1=texture2D(rainGrain,vAt.xz*.0031).r,g2=texture2D(rainGrain,vAt.xz*.017).r;pool=smoothstep(.53,.60,g1*.62+g2*.38+(1.-tone2)*.06);wet=.42+.58*pool;diffuseColor.rgb*=mix(.62,.42,pool);}
-  `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(mix(.86,mix(.4,.05,pool),roofed?1.:.12),.08,relief.r);')
+   if(!roofed){float streak=texture2D(rainGrain,vec2(plane.x*.021,plane.y*.0016+floor(vInfo.z)*.13)).r,thin=texture2D(rainGrain,vec2(plane.x*.13,plane.y*.010+floor(vInfo.z)*.31)).r*.6+tone2*.4*.55,fall=(max(vInfo.y,1.)+1.-vCell.y)*3.;diffuseColor.rgb*=1.-(.12*smoothstep(.42,.85,streak)+.36*exp(-max(fall,0.)*.45)*smoothstep(.36,.78,thin))*(1.-relief.r);wet=.16;}
+   else{float g1=texture2D(rainGrain,vAt.xz*.0031).r,g2=texture2D(rainGrain,vAt.xz*.017).r;float level2=g1*.62+g2*.38+(1.-tone2)*.06;pool=smoothstep(.565,.60,level2);float soak=smoothstep(.50,.575,level2),ring=smoothstep(.535,.562,level2)*(1.-smoothstep(.565,.585,level2));
+    vec2 rp=vCell*2.;float kind2=h1(vec3(vInfo.z,41.,7.)),g3=texture2D(rainGrain,vAt.xz*.071+.3).r,fine2=1.-smoothstep(.01,.06,length(fwidth(vAt.xz)));vec3 r0;float lap=0.,joint=0.;
+    if(kind2<.34){ // brushed urethane, grey-green, thin where people walk
+     r0=mix(vec3(.105,.135,.120),vec3(.135,.140,.138),step(.17,kind2))*(.80+.40*g3);r0=mix(r0,vec3(.155,.155,.145),smoothstep(.55,.95,g3+.25*(tone2-.5))*.45);roofRough=.55;}
+    else if(kind2<.62){ // sheet, one metre wide, welded laps
+     float v=rp.y/1.02,e=fract(v);lap=smoothstep(.055,.045,e)*fine2;float cross_=abs(fract((rp.x+floor(v)*3.7)/9.6)-.5)*9.6;lap=max(lap,smoothstep(.055,.045,cross_)*fine2);r0=mix(vec3(.150,.152,.155),vec3(.175,.165,.150),h1(vec3(floor(v),vInfo.z,2.)))*(.84+.30*g3);r0*=1.+.10*lap-.45*(smoothstep(.012,.0,abs(e-.052))+smoothstep(.012,.0,abs(cross_-.052)))*fine2;roofRough=.62;}
+    else if(kind2<.86){ // concrete topping cut into fields, bitumen in the joints
+     vec2 f3=abs(fract(rp/3.)-.5)*3.;float j=1.5-max(f3.x,f3.y);joint=smoothstep(.016,.010,j)*fine2;r0=vec3(.205,.200,.188)*(.86+.24*g3)*(.92+.14*h1(vec3(floor(rp/3.),vInfo.z)));r0=mix(r0,vec3(.022),joint*.9);r0=mix(r0,vec3(.045,.055,.028),smoothstep(.09,.0,j)*smoothstep(.55,.72,g3)*.7);roofRough=.88;}
+    else{ // gravelled bitumen felt
+     vec2 st2=vAt.xz*46.;float peb=h1(vec3(floor(st2),3.));r0=vec3(.085,.084,.082)*(.75+.5*g3)*mix(1.,.55+.9*peb,fine2);roofRough=.95;}
+    vec2 pc=rp/vec2(5.3,4.1)+vec2(vInfo.z*.17,.0);float has=h1(vec3(floor(pc),vInfo.z+3.));vec2 pe=(abs(fract(pc)-vec2(.35+.3*has,.55))-vec2(.05+.10*fract(has*7.),.07+.08*fract(has*11.)))*vec2(5.3,4.1);float mend=step(.72,has)*smoothstep(.012,.0,max(pe.x,pe.y));r0=mix(r0,r0*(has>.88?.55:1.45),mend*.75);r0*=1.-.4*step(.72,has)*smoothstep(.03,.0,abs(max(pe.x,pe.y)))*fine2;
+    vec3 scanned=vec3(clamp(tone2*1.5,.5,1.45));diffuseColor.rgb=r0*mix(vec3(1.),scanned,.8)*mix(vec3(1.),pow(vTint.rgb,vec3(2.2))*1.3+.35,.35);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.115,.092,.062)*(.7+.6*g3),ring*.55); // silt where the water dried
+    grit*=kind2>.86?1.4:kind2<.34?.35:.7;wet=.16+.16*soak+.66*pool;diffuseColor.rgb*=mix(mix(1.,.60,soak),.40,pool);roofRough=mix(roofRough,roofRough*.62,soak);}
+  `).replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\n roughnessFactor=mix(roofed?mix(roofRough,.05,pool):.84,.08,relief.r);')
    .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n metalnessFactor=relief.r*(layer>2.5&&layer<3.5?.62:.4);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.52,.58),relief.r*(layer>2.5&&layer<3.5?.42:.22));')
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    {vec2 b=(relief.gb-.502)*(1.-smoothstep(.04,.3,far))*1.5;float tilt=(h1(key+5.5)-.5)*.035*relief.r;float rough=(1.-relief.r)*(1.-pool)*(1.-smoothstep(.02,.2,far*3.));normal=normalize(normal+normalize(vAlong)*(b.x+tilt+grit.x*rough*.75)+normalize(vUpward)*(b.y+tilt*.6+grit.y*rough*.75));}`)

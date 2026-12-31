@@ -23,7 +23,7 @@
 透過 npm 套件 `fitout-assets` 與 `aframe-enviropacks` 取得，再縮小並轉為 WebP。
 
 ## 原創
-店名、品牌、公車站名與招牌皆為虛構。角色、店面、跑酷設施與屋頂擺設由 `tools/blender/` 的腳本以 Blender 產生。招牌與路面文字以 Noto Sans／Serif CJK JP（SIL OFL 1.1）繪製成圖片。
+店名、品牌、公車站名與招牌皆為虛構。角色、店面、跑酷設施與屋頂擺設由 `tools/blender/` 的腳本以 Blender 產生。商店貨架上的商品圖樣由 `tools/signs/goods.mjs` 繪製，品名與包裝皆為虛構。角色的顏色、法線與粗糙度貼圖由 `tools/blender/runner.py` 烘焙。招牌、商品與路面文字以 Noto Sans／Serif CJK JP（SIL OFL 1.1）繪製成圖片。
 
 ## 程式庫
 Three.js、three-mesh-bvh、meshoptimizer（MIT）。
