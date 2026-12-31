@@ -31,7 +31,7 @@ async function boot(){
  const camera=new T.PerspectiveCamera(64,1,.12,1700),stage=new Stage(renderer,level),input=new Input(canvas,JSON.parse(store.get('control')??'{}')),look=input.look,sound=new Sound()
  await stage.load('./assets/',course,street,roofs,k=>$('load').firstElementChild.style.width=k*100+'%')
  const fixed=[...stage.solids,...street.solids.map(solidGeometry),...roofs.map(solidGeometry),...stage.boxes.filter(k=>k.kind!==4&&k.h>.12&&Math.min(k.l,k.d)>.06&&Math.hypot(k.x,k.z)<150).map(boxGeometry)],props=equipment.props.filter(solidProp),bulky=props.filter(p=>Math.min(...p.size)>.6),world=new World([...fixed,...props.map(solidGeometry),...wallBoxes(stage.wallCells).map(boxGeometry),...course.solids.map(solidGeometry)]),sight=new World([...fixed,...bulky.map(solidGeometry),...course.solids.filter(s=>s.style==='podium').map(solidGeometry)]);stage.ground(world,course)
- const figure=new Character(stage.runner,n=>stage.material(n));stage.scene.add(figure.root);const player=new Player(world,course),post=new Post(renderer,camera,stage.tex,level);post.compose.uniforms.moonDir.value.copy(stage.moon)
+ const figure=new Character(stage.runner,n=>stage.material(n),(x,y,z)=>{const h=world.down(x,y+.45,z,.85);return h&&h.normal.y>.6?h.point.y:null});stage.scene.add(figure.root);const player=new Player(world,course),post=new Post(renderer,camera,stage.tex,level);post.compose.uniforms.moonDir.value.copy(stage.moon)
  // Lanterns
  const lanterns=course.lanterns.map(p=>{const m=stage.lantern([0, 0.673828125, 0.1875, 0.125]);m.position.set(...p);m.userData.y=p[1];stage.scene.add(m);return m})
  let mode='title',time=0,runTime=0,started=false,found=0,dist=4,fov=64,shake=0,fade=0,want=1,demo=new Runner(course),probeAt=-1,hint=0,scale=1,frames=[],eye=V(),aim=V(),orbit=0
@@ -65,7 +65,7 @@ async function boot(){
   else if((look.idle>1.2||auto)&&player.speed>3&&s!=='rise'){ // swings in behind the runner, but never while a finger rests on the view or the stick points back
    const ahead=auto?1:Math.max(0,Math.cos(input.bearing??0));turn(player.yaw,(coarse||auto?auto?2.3:1.5:.9)*ahead);level(-.13,(auto?1.4:.5)*ahead)}
   const yaw=look.yaw,pitch=look.pitch
-  const f=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)),r=V(-Math.cos(yaw),0,Math.sin(yaw));aim.set(p.x,(figure.smoothY??p.y)+(s==='slide'?.95:up),p.z)
+  const f=V(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch)),r=V(-Math.cos(yaw),0,Math.sin(yaw));aim.set(p.x,(figure.smoothY??p.y)+(s==='slide'||s==='roll'?1.05:up),p.z)
   // Between close walls the camera comes in over the head instead of scraping along one side.
   const right=sight.cast(aim,r,2.4)?.distance??2.4,left=sight.cast(aim,r.clone().negate(),2.4)?.distance??2.4,tight=s==='ground'||s==='slide'?1-clamp((right+left-2)/2.2,0,1):0;near+=(tight-near)*(1-Math.exp(-5*dt));d-=.9*near
   const room=Math.max(0,Math.min(side*(1-near*.8),right-.3));shoulder=room<shoulder?room:shoulder+(room-shoulder)*(1-Math.exp(-5*dt));aim.y+=lift

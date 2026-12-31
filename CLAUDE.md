@@ -13,3 +13,4 @@
 - 跑步動作刻意誇張（手腳同時張到最開），不要改回照真人比例。
 - 地面必須連續無洞：重裁地圖或重跑 `road.mjs` 後要跑 `ground.mjs`，`tests/ground.test.js` 會檢查。
 - 操控的規則在 `src/control.js` 與 `src/player.js`，邊緣判斷在 `src/edge.js`，改了要跑 `tests/control.test.js` 與 `tests/edge.test.js`（用模擬手指操作，不是自動路線）。
+- 步伐只改 `src/view/gait.js`，動作在 `src/view/character.js`。玩家的每個狀態都要有同名動作。改完跑 `node tools/check/moves.mjs`，看側拍圖和腳底滑動數字。

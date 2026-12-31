@@ -6,7 +6,7 @@ export const TUNE={
  stroll:3,walk:7,sprint:11,jump:1.4,gravity:24,maxFall:35,accel:26,brake:30,airAccel:14,coyote:.12,buffer:.15,
  radius:.34,height:1.74,low:.92,step:.5,reach:2.3,vault:1.2,mount:2.1,maxGrabFall:14,
  climb:{pipe:3,ladder:3.6,wall:2.7},side:2,bar:3,slide:.95,lethal:9.5,edge:270,
- guard:45,hang:1.95,shimmy:1.5,balance:3.2,catch:{assist:10,free:8}
+ guard:45,roll:3,rollTime:.54,hang:1.95,shimmy:1.5,balance:3.2,catch:{assist:10,free:8}
 }
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),UP=V(0,1,0)
 const ease=t=>t*t*(3-2*t),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
@@ -18,7 +18,7 @@ export class Player{
  }
  reset(i){
   const c=this.course.checkpoints[i];this.checkpoint=i;this.pos.set(...c.pos);this.pos.y+=.05;this.vel.set(0,0,0);this.yaw=c.yaw
-  this.state='air';this.time=0;this.sinceGround=0;this.buffer=0;this.cool=0;this.peak=this.pos.y;this.grounded=false;this.on=null;this.speed=0;this.heading=this.yaw;this.touch=null;this.skid=this.held=0;this.brink=this.urge=this.left=null;this.balance=false;this.narrow=0;this.jumped=false;this.dead=this.lost=this.fenced=false;this.lean=0;this.zipDone=false;this.landed=0
+  this.state='air';this.time=0;this.sinceGround=0;this.buffer=0;this.cool=0;this.peak=this.pos.y;this.grounded=false;this.on=null;this.speed=0;this.heading=this.yaw;this.touch=null;this.skid=this.held=this.impact=0;this.brink=this.urge=this.left=null;this.balance=false;this.narrow=0;this.jumped=false;this.dead=this.lost=this.fenced=false;this.lean=0;this.zipDone=false;this.landed=0
  }
  say(type,data){this.events.push({type,...data})}
  set(state,on=null){this.touch=this.brink=null;if(state!=='ground')this.balance=false;this.buffer=0;this.state=state;this.on=on;this.time=0}
@@ -155,7 +155,7 @@ export class Player{
  }
  leave(kick){this.cool=.55;this.sinceGround=9;this.jumped=true;this.left=null;this.set('air');this.say(kick?'jump':'drop')}
  /** From hanging to standing on top, on the middle of what is there. */
- over(l){const to=this.stand(l.x,l.y,l.z,-l.nx,-l.nz);if(!to)return false;this.set('rise',{from:this.pos.clone(),to:to.at,dir:V(-l.nx,0,-l.nz),rise:l.y-this.pos.y,length:.8,speed:0});this.yaw=this.yaw0;this.say('grab');return true}
+ over(l){const to=this.stand(l.x,l.y,l.z,-l.nx,-l.nz);if(!to)return false;this.set('rise',{from:this.pos.clone(),to:to.at,dir:V(-l.nx,0,-l.nz),rise:l.y-this.pos.y,edge:{x:l.x,y:l.y,z:l.z},length:.8,speed:0});this.yaw=this.yaw0;this.say('grab');return true}
  /** A place to stand behind an edge: a bit in from it, or the middle when the top is narrow. */
  stand(x,y,z,dx,dz){let deep=0;for(let t=.06;t<=.9;t+=.06){const f=this.senses.floor(x+dx*t,y,z+dz*t,.45);if(f===null||Math.abs(f-y)>.45)break;deep=t}
   if(deep<.1)return null;const t=deep>.8?.42:deep/2+.03,at=V(x+dx*t,(this.senses.floor(x+dx*t,y,z+dz*t,.45)??y)+.03,z+dz*t);return this.world.free(at.clone().setY(at.y+.02),TUNE.radius*.75,TUNE.height*.8)?{at,narrow:deep<=.8,deep}:null}
@@ -174,7 +174,7 @@ export class Player{
   if(under===null){if(beyond===null){if(auto&&this.assist)return false;const s=this.stand(ex,h.point.y,ez,d.x,d.z);if(!s)return false;to=s.at;stop=true}}
   else{const past=this.senses.floor(to.x+d.x*.5,h.point.y,to.z+d.z*.5,SAFE);if(past===null)stop=this.assist}
   if(!this.world.free(to.clone().setY(to.y+.02),TUNE.radius*.8,TUNE.height*.8))return false
-  this.set('rise',{from:this.pos.clone(),to,dir:d,rise,length:rise<TUNE.vault?.3:rise<TUNE.mount?.5:.72,speed:stop?.6:rise<TUNE.vault?Math.max(6,this.speed*.85):4.5});this.yaw=Math.atan2(d.x,d.z);this.say(rise<TUNE.vault?'vault':'grab');return true
+  this.set('rise',{from:this.pos.clone(),to,dir:d,rise,edge:{x:ex,y:h.point.y,z:ez},length:rise<TUNE.vault?.3:rise<TUNE.mount?.5:.72,speed:stop?.6:rise<TUNE.vault?Math.max(6,this.speed*.85):4.5});this.yaw=Math.atan2(d.x,d.z);this.say(rise<TUNE.vault?'vault':'grab');return true
  }
  rise(){const {from,to,dir,length,speed}=this.on,t=Math.min(1,this.time/length),y=ease(Math.min(1,t/.72)),k=ease(clamp((t-.45)/.55,0,1));this.pos.set(from.x+(to.x-from.x)*k,from.y+(to.y-from.y)*y,from.z+(to.z-from.z)*k);this.vel.set(0,0,0)
   if(t>=1){this.vel.set(dir.x*speed,0,dir.z*speed);this.peak=this.pos.y;this.grounded=true;this.jumped=false;this.sinceGround=0;this.set('ground')}}
@@ -193,8 +193,16 @@ export class Player{
   if(this.vel.y<4&&this.vel.y>-TUNE.maxGrabFall&&this.time>.08&&want.lengthSq()>.1&&this.mantle(want,.2,TUNE.reach))return
   if(this.time>.06&&this.rescue(input))return
   const {ground}=this.travel(dt,TUNE.height)
-  if(ground){const drop=this.peak-this.pos.y;this.grounded=true;this.landed=drop>1.6?.32:.14;this.say('land',{drop});if(drop>TUNE.lethal)this.dead=true;this.peak=this.pos.y;this.set('ground')}
+  if(ground){const drop=this.peak-this.pos.y;this.grounded=true;this.landed=drop>1.6?.32:.14;this.impact=drop;this.say('land',{drop});if(drop>TUNE.lethal)this.dead=true;this.peak=this.pos.y;if(!this.dead&&this.rolls(drop,input))this.set('roll',{pace:Math.max(5.5,Math.min(9,Math.hypot(this.vel.x,this.vel.z)))});else this.set('ground')}
  }
+ /** Deep and fast enough to roll, with the stick still pushing, and room for it: not on a beam, not before an edge or a wall. */
+ rolls(drop,input){
+  const v=Math.hypot(this.vel.x,this.vel.z);if(drop<TUNE.roll||v<4.5||Math.hypot(input.move.x,input.move.z)<.3)return false;const x=this.vel.x/v,z=this.vel.z/v,s=this.senses,w=s.width(this.pos,x,z);if(w.left+w.right<1.1||s.ahead(this.pos,x,z,3.6))return false
+  const h=this.world.cast(V(this.pos.x,this.pos.y+.5,this.pos.z),V(x,0,z),3.4);return !h}
+ roll(dt,input){
+  const v=this.on.pace;this.heading=Math.atan2(this.vel.x,this.vel.z);if(Math.hypot(input.move.x,input.move.z)>.1){const d=wrap(Math.atan2(input.move.x,input.move.z)-this.heading);this.heading+=clamp(d,-1.6*dt,1.6*dt)}this.vel.set(Math.sin(this.heading)*v,-3,Math.cos(this.heading)*v);this.turn(dt,this.vel.x,this.vel.z,8);this.guard(dt,input)
+  const {ground}=this.travel(dt,TUNE.low);this.vel.y=0;this.peak=this.pos.y;if(!ground&&this.senses.floor(this.pos.x,this.pos.y,this.pos.z,.6)===null){this.sinceGround=0;this.set('air');this.grounded=false;return}
+  if(this.time>=TUNE.rollTime&&this.world.free(V(this.pos.x,this.pos.y+.03,this.pos.z),TUNE.radius*.9,TUNE.height))this.set('ground')}
  /** Pipes, ladders and holds. */
  grab(input){
   if(this.cool>0)return false
