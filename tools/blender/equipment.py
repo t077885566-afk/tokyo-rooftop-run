@@ -241,6 +241,47 @@ def gas(k, hi, R):  # wall-hung gas meter
 def meter(k, hi, R):  # electricity meter and breaker box
     k.box((0, .06, .35), (.42, .12, .6), 'Ivory', .015 if hi else 0)
     if hi: k.lathe((0, .12, .47), [(.1, 0), (.105, .05), (.09, .075), (0, .08)], 'Glass', 18, 'y'); k.lathe((0, .121, .47), [(0, .01), (.09, .01)], 'White', 18, 'y'); k.box((0, .123, .2), (.24, .008, .16), 'SteelDark', .003); k.tube([(.12, .05, .65), (.12, .05, 2.2)], .013, 'Ivory', 6)
+# --- trims: pipes and small parts that lie flat on walls and roofs (tools/map/trims.mjs). Never solid. --------------
+@kind
+def riser(k, hi, R):  # soil pipe with its branch, and two conduits beside it; 3.4 m, meant to be stacked
+    k.tube([(0, .075, 0), (0, .075, 3.4)], .052, 'Ivory', 10 if hi else 4, caps=False)
+    if not hi: return
+    for x, r in ((.115, .014), (.155, .011)): k.tube([(x, .03, 0), (x, .03, 3.4)], r, 'Galv', 6, caps=False)
+    for z in (.45, 1.95, 3.1): k.box((.05, .03, z), (.28, .06, .03), 'Galv', .003); k.lathe((0, .075, z-.02), [(.052, 0), (.058, .002), (.058, .038), (.052, .04)], 'Galv', 12)
+    k.lathe((0, .075, 1.2), [(.052, 0), (.062, .004), (.062, .09), (.052, .094)], 'Ivory', 12); k.tube([(0, .075, 1.36), (-.07, .075, 1.44), (-.16, .06, 1.44)], .032, 'Ivory', 8)
+@kind
+def duct(k, hi, R):  # moulded cover over air-conditioner pipes, with a joint and an end cap
+    k.box((0, .035, 1.35), (.075, .07, 2.6), 'White', .012 if hi else 0)
+    if hi:
+        for z in (.72, 2.0): k.box((0, .037, z), (.088, .076, .06), 'White', .008)
+        k.box((.06, .035, 2.62), (.2, .07, .085), 'White', .014); k.tube([(-.012, .03, .06), (-.02, .06, -.05), (-.02, .16, -.12)], .017, 'White', 7); k.tube([(.018, .03, .06), (.02, .05, -.1), (.02, .08, -.3)], .010, 'Black', 6)
+@kind
+def pullbox(k, hi, R):  # steel junction box with conduits leaving upwards
+    k.box((0, .055, .2), (.30, .11, .38), 'Ivory', .008 if hi else 0)
+    if hi:
+        k.box((0, .114, .2), (.27, .006, .35), 'Ivory', .002); k.box((.11, .12, .2), (.018, .008, .05), 'SteelDark', .001)
+        for i, x in enumerate((-.09, -.03, .05)): k.tube([(x, .05, .38), (x, .05, .52), (x, .022, .6), (x, .022, 1.7+i*.35)], .012, 'Galv', 6); k.box((x, .02, 1.3+i*.1), (.05, .03, .016), 'Galv', 0)
+        k.tube([(-.06, .05, .01), (-.06, .04, -.12), (-.04, .02, -.35)], .010, 'Black', 5)
+@kind
+def loom(k, hi, R):  # telephone and data lines looped along a wall between clips
+    n = 12 if hi else 4
+    for j, (z, s, r) in enumerate(((0, .10, .008), (.03, .16, .006), (-.02, .07, .010))):
+        if j and not hi: break
+        k.tube([(-1.1+2.2*i/n, .022+.012*j, z-math.sin(i/n*math.pi)*s) for i in range(n+1)], r, 'Black', 5 if hi else 3)
+    if hi:
+        for x in (-1.1, 1.1): k.box((x, .02, .01), (.03, .04, .09), 'SteelDark', .002)
+        k.box((.35, .05, -.12), (.2, .08, .12), 'Black', .01)
+@kind
+def drain(k, hi, R):  # roof outlet: cast dome strainer in a dressed square
+    k.box((0, 0, .004), (.46, .46, .012), 'SteelDark', .003 if hi else 0)
+    if hi:
+        k.lathe((0, 0, .008), [(.13, 0), (.13, .012), (.10, .02)], 'SteelDark', 20)
+        for i in range(10): a = i/10*math.tau; k.tube([(math.cos(a)*.10, math.sin(a)*.10, .015), (math.cos(a)*.085, math.sin(a)*.085, .07), (math.cos(a)*.03, math.sin(a)*.03, .095)], .006, 'SteelDark', 4)
+        k.lathe((0, 0, .088), [(.034, 0), (.03, .012), (0, .016)], 'SteelDark', 12)
+@kind
+def tray(k, hi, R):  # galvanised conduits on rubber blocks along a roof edge
+    for y in ((-.04, 0, .04) if hi else (0,)): k.tube([(-1.5, y, .075), (1.5, y, .075)], .013 if hi else .03, 'Galv', 6 if hi else 3)
+    for x in (-1.2, 0, 1.2): k.box((x, 0, .03), (.10, .2, .06), 'Rubber', .004 if hi else 0)
 bpy.ops.wm.read_factory_settings(use_empty=True); total = [0, 0]; made = []
 for name, fn in T.items():
     for lod in (0, 1):

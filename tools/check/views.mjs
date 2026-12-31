@@ -8,7 +8,7 @@ p.setDefaultTimeout(280000);p.on('pageerror',e=>console.log('PAGE',e.message));p
 await p.goto(`${url}?manual&q=${q}`);await p.waitForFunction(()=>window.__roof,null,{timeout:240000});await p.evaluate(()=>{document.getElementById('menu').style.display='none'})
 const rows=[]
 for(const v of views){
- const r=await p.evaluate(async v=>{const g=__roof,q=g.player;g.freeze(true);q.reset(v.checkpoint);q.pos.set(...v.player);q.yaw=v.yaw;q.vel.set(Math.sin(v.yaw)*8,0,Math.cos(v.yaw)*8);q.speed=8;q.state=v.state??'ground'
+ const r=await p.evaluate(async v=>{const g=__roof,q=g.player;g.freeze(true);q.reset(v.checkpoint);q.pos.set(...v.player);q.yaw=v.yaw;const V8=v.pose?0:8;q.vel.set(Math.sin(v.yaw)*V8,0,Math.cos(v.yaw)*V8);q.speed=V8;q.state=v.state??'ground'
   if(v.state==='climb'){q.on=g.course.climbs[2];q.y=q.pos.y-q.on.base[1];q.side=0;q.vel.set(0,2,0)}
   g.figure.smoothY=null;g.figure.yaw=v.yaw;g.figure.phase=.12;g.figure.state='';for(let i=0;i<20;i++)g.figure.update(q,.0001+(i<19?.05*(v.state?1:0):0),1);g.figure.blend=1;g.figure.update(q,.0001,1);g.figure.root.visible=true
   g.camera.fov=v.fov;g.camera.position.set(...v.eye);g.camera.lookAt(...v.at);g.camera.updateMatrixWorld();g.set({demo:0});if(g.lookFrom)g.lookFrom(v.fov)

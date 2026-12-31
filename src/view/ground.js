@@ -26,13 +26,14 @@ export const RAIN=`uniform sampler2D roadMap,roadCol,roadNor,roadOrm,roadWear;un
   float damp=clamp(dampness+(big-.5)*.9+(mid-.5)*.5-.16*rut,.12,.95);return vec3(max(damp,soak),pool,soak);}
  vec3 turn(vec3 n,vec3 tilt){return normalize(n+(viewMatrix*vec4(tilt.x,0.,-tilt.y,0.)).xyz);}
 `
-export const street={dampness:{value:.5},poolLevel:{value:.645},wetDark:{value:.56}}
+export const street={dampness:{value:.38},poolLevel:{value:.70},wetDark:{value:.56}}
 export const roadUniforms=(s,tex)=>Object.assign(s.uniforms,{roadMap:{value:tex.road},roadCol:{value:tex.asphalt_col},roadNor:{value:tex.asphalt_nor},roadOrm:{value:tex.asphalt_orm},roadWear:{value:tex.asphalt_wear},scan:{value:tex.concrete_col},scanN:{value:tex.concrete_nor}},street)
 const HEAD='uniform sampler2D scan,scanN;uniform float night;varying vec3 vWorld;\n'
 /** Asphalt as seen from standing height: two overlapping tilings, polished wheel tracks, cracks, stains. */
 const ASPHALT=`vec3 asphalt(vec2 p,float d,float tone,out vec3 nor,out float rough,float near){
-  float k=smoothstep(.35,.65,texture2D(grain,p*.031).r);vec2 q=mat2(.8,.6,-.6,.8)*p*.5+.37;
-  vec3 col=mix(texture2D(roadCol,p*.5).rgb,texture2D(roadCol,q).rgb,k),orm=mix(texture2D(roadOrm,p*.5).rgb,texture2D(roadOrm,q).rgb,k);nor=mix(texture2D(roadNor,p*.5).xyz,texture2D(roadNor,q).xyz,k)*2.-1.;
+  float k=smoothstep(.35,.65,texture2D(grain,p*.031).r);vec2 q=mat2(.8,.6,-.6,.8)*p*.74+.37;
+  vec3 col=mix(texture2D(roadCol,p*.74).rgb,texture2D(roadCol,q).rgb,k),orm=mix(texture2D(roadOrm,p*.74).rgb,texture2D(roadOrm,q).rgb,k);nor=mix(texture2D(roadNor,p*.74).xyz,texture2D(roadNor,q).xyz,k)*2.-1.;
+  vec3 even=vec3(.0837);float age=texture2D(grain,p*.0061+.7).r;col=mix(even,col,mix(.30,.62,smoothstep(.35,.65,age)))*mix(.80,1.22,age);nor.xy*=mix(.38,.72,age);
   vec3 wear=texture2D(roadWear,p*.125).rgb,wear2=texture2D(roadWear,p.yx*.043+.2).rgb;float rut=exp(-pow((d-1.35)/.34,2.))+exp(-pow((d-2.95)/.38,2.));
   col*=(.72+.62*wear.g)*(.78+.5*wear2.g)*tone;col=mix(col,col*1.22+.006,rut*.6);col=mix(col,vec3(.012),wear.r*.85*near);
   rough=mix(orm.g,.80,rut*.5);nor.xy*=mix(1.,.55,rut)*near;return col;}

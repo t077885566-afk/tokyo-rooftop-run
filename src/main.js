@@ -31,7 +31,7 @@ async function boot(){
  const camera=new T.PerspectiveCamera(64,1,.12,1700),stage=new Stage(renderer,level),input=new Input(canvas,JSON.parse(store.get('control')??'{}')),look=input.look,sound=new Sound()
  await stage.load('./assets/',course,street,roofs,k=>$('load').firstElementChild.style.width=k*100+'%')
  const fixed=[...stage.solids,...street.solids.map(solidGeometry),...roofs.map(solidGeometry),...stage.boxes.filter(k=>k.kind!==4&&k.h>.12&&Math.min(k.l,k.d)>.06&&Math.hypot(k.x,k.z)<150).map(boxGeometry)],props=equipment.props.filter(solidProp),bulky=props.filter(p=>Math.min(...p.size)>.6),world=new World([...fixed,...props.map(solidGeometry),...wallBoxes(stage.wallCells).map(boxGeometry),...course.solids.map(solidGeometry)]),sight=new World([...fixed,...bulky.map(solidGeometry),...course.solids.filter(s=>s.style==='podium').map(solidGeometry)]);stage.ground(world,course)
- const figure=new Character(stage.runner,n=>stage.material(n),(x,y,z)=>{const h=world.down(x,y+.45,z,.85);return h&&h.normal.y>.6?h.point.y:null});stage.scene.add(figure.root);const player=new Player(world,course),post=new Post(renderer,camera,stage.tex,level);post.compose.uniforms.moonDir.value.copy(stage.moon)
+ const figure=new Character(stage.runner,n=>stage.material(n),(x,y,z)=>{const h=world.down(x,y+.45,z,.85);return h&&h.normal.y>.6?h.point.y:null});stage.scene.add(figure.root,figure.shade);const player=new Player(world,course),post=new Post(renderer,camera,stage.tex,level);post.compose.uniforms.moonDir.value.copy(stage.moon)
  // Lanterns
  const lanterns=course.lanterns.map(p=>{const m=stage.lantern([0, 0.673828125, 0.1875, 0.125]);m.position.set(...p);m.userData.y=p[1];stage.scene.add(m);return m})
  let mode='title',time=0,runTime=0,started=false,found=0,dist=4,fov=64,shake=0,fade=0,want=1,demo=new Runner(course),probeAt=-1,hint=0,scale=1,frames=[],eye=V(),aim=V(),orbit=0
@@ -78,7 +78,7 @@ async function boot(){
  }
  function resize(){const dpr=Math.min(devicePixelRatio||1,[1.5,1.25,1.5][level]),w=Math.max(2,Math.floor(innerWidth*dpr*scale)),h=Math.max(2,Math.floor(innerHeight*dpr*scale));renderer.setPixelRatio(1);renderer.setSize(w,h,false);post.size(w,h);camera.aspect=innerWidth/innerHeight}
  const cap=[1.7e6,2.4e6,4.2e6][level];scale=Math.min(1,Math.sqrt(cap/(innerWidth*innerHeight*Math.min(devicePixelRatio||1,1.5)**2)));const top=scale,scaler=new Scaler(top,top*(+store.get('scale:'+level)||1));scale=scaler.scale;addEventListener('resize',resize);resize()
- player.update(1/120,{move:{x:0,z:0},up:0,side:0});figure.update(player,.016,0);stage.grid.light(stage.scene);probe(true)
+ player.update(1/120,{move:{x:0,z:0},up:0,side:0});figure.update(player,.016,0);figure.settle();stage.grid.light(stage.scene);probe(true)
  let last=performance.now(),rest=0,bench=null;const H=1/120
  /** One automatic lap at a fixed resolution, so two versions or two devices can be compared. */
  function measure(){mode='title';player.assist=true;demo=new Runner(course);restart();scale=top;resize();$('menu').hidden=true;$('hud').hidden=true;$('touch').hidden=true;$('hint').textContent='效能測試中，約一分鐘';$('hint').classList.add('on');$('hud').hidden=false;$('clock').hidden=$('count').hidden=$('pause').hidden=true;bench={ms:[],cpu:[],calls:0,tris:0,skip:30}}
@@ -88,12 +88,12 @@ async function boot(){
  $('bench').onclick=measure;$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('result').textContent);$('copy').textContent='已複製'}catch{getSelection().selectAllChildren($('result'));$('copy').textContent='請長按文字複製'}}
  let frozen=false,tick=0
  /** Simulation without a picture, for the checks. */
- function step(dt){time+=dt;rest+=dt;while(rest>=H){rest-=H;player.update(H,demo.input(player))}rules();figure.update(player,dt,time);view(dt)}
+ function step(dt){time+=dt;rest+=dt;while(rest>=H){rest-=H;player.update(H,demo.input(player))}rules();figure.update(player,dt,time);figure.settle();view(dt)}
  function frame(now,force){
   const begun=performance.now(),raw=(now-last)/1000;last=now;const dt=force??Math.min(raw,.05);time+=dt;renderer.info.reset()
   if(bench){if(bench.skip-->0);else if(!force)bench.ms.push(raw*1000)}else if(!force&&raw<.2){frames.push(raw);if(frames.length>=50){const a=frames.reduce((x,y)=>x+y)/frames.length;frames=[];if(scaler.feed(a)){scale=scaler.scale;resize();store.set('scale:'+level,(scale/top).toFixed(3))}}}
   if(frozen){camera.fov=fov}else if(mode!=='pause'){rest+=dt;while(rest>=H){rest-=H;if(mode==='play'){input.step(H);const i=input.read();if(!started&&(i.move.x||i.move.z||i.jump))started=true;player.update(H,i)}else if(demo){player.update(H,demo.input(player));if(demo.i>=course.path.length||player.dead){if(bench&&bench.ms.length)measured();demo=new Runner(course);player.reset(0);figure.smoothY=null;post.cut();probe()}}else player.update(H,{move:{x:0,z:0},up:0,side:0})}
-   if(mode==='play'&&started&&want)runTime+=dt;rules();figure.update(player,dt,time);view(dt);sound.update(player,figure.phase)}
+   if(mode==='play'&&started&&want)runTime+=dt;rules();figure.update(player,dt,time);figure.settle();view(dt);sound.update(player,figure.phase)}
   if(probeAt!==player.checkpoint)probe();stage.probeStep()
   for(const l of lanterns){l.position.y=l.userData.y+Math.sin(time*1.6+l.position.x)*.06;l.rotation.y=time*.5}
   fade+=(1-want-fade)*Math.min(1,dt*9);post.fade=1-fade;post.speed=clamp((player.vel.length()-9)/14,0,1)*(player.state==='zip'?1:.35);stage.time.value=time;stage.sky.position.copy(camera.position);stage.light(player.pos,dt,post);if(level<2){renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=(tick++&1)===0}post.render(stage.scene,time);if(bench&&bench.skip<=0&&!force)bench.cpu.push(performance.now()-begun);if(bench){bench.calls=Math.max(bench.calls,renderer.info.render.calls);bench.tris=Math.max(bench.tris,renderer.info.render.triangles)}
