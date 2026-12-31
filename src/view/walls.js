@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {MODULES} from '../walls.js'
 import {group,sphere} from './lod.js'
+import {open} from '../lamps.js'
 const HEAD=`attribute vec3 _cell;attribute vec4 place,extent,shade;attribute vec2 facing;varying vec3 vAt,vHere,vTone,vSide,vFace;varying vec2 vLocal;flat varying vec4 vCellInfo;flat varying float vPart;flat varying vec2 vSize;
 `,PLACE=`vec3 side=vec3(facing.y,0.,-facing.x),front=vec3(facing.x,0.,facing.y);vec2 lp=position.xy+_cell.xy*(extent.xy*.5-1.5);
 `
@@ -51,7 +52,7 @@ const SURFACE=`
  }else if(part==1.){col=base<.35?vec3(.028,.024,.022):base<.6?vec3(.05,.036,.026):base<.82?vec3(.36,.37,.37):vec3(.5,.49,.46);metal=base<.82?.55:.1;gloss=.42;col*=.8+.3*wear*.6;}
  else if(part==2.||part==8.){
   vec3 V=normalize(vAt-cameraPosition),d=vec3(dot(V,vSide),V.y,dot(V,vHere));d.z=min(d.z,-.05);
-  bool curtainWall=finish==6.;float shopOn=step(h1(vec3(key,1.,1.)),.55)*step(row,.5),r=h1(vec3(key,seed,.7)),storey=h1(vec3(row,seed,3.));float busy=shade_office>.5?(storey>.66?.8:.07):.32,on=row<.5&&shade_shop>.5?shopOn:step(r,busy);
+  bool curtainWall=finish==6.;float shopOn=step(1.5,shade_shop)*step(row,.5),r=h1(vec3(key,seed,.7)),storey=h1(vec3(row,seed,3.));float busy=shade_office>.5?(storey>.66?.8:.07):.32,on=row<.5&&shade_shop>.5?shopOn:step(r,busy);
   vec3 warm=mix(vec3(1.,.62,.3),vec3(1.,.83,.6),step(.6,h1(vec3(key,9.,1.)))),cool=vec3(.8,.92,1.);vec3 light=shade_office>.5?mix(cool,warm,step(.7,h1(vec3(seed,row,7.)))):warm;light*=.45+.55*h1(vec3(key,4.4,1.));
   col=vec3(.012,.016,.018);gloss=.045;metal=0.;mirror=.55;float tilt=(h1(vec3(key,5.5,floor(vLocal.x*.99)))-.5)*.02;bump.xy=vec2(tilt,tilt*.7);
   if(part==8.&&!curtainWall){col=vec3(.2,.21,.2);gloss=.4;mirror=.25;bump.xy=vec2(sin(q.x*190.),sin(q.y*190.))*.12*fine;shine=light*on*.2*(.7+.5*sin(vLocal.y*2.+1.));}
@@ -81,7 +82,7 @@ export class Walls{
     .replace('#include <normal_fragment_maps>','if(abs(vFace.z)>.5||abs(vFace.x)>.5)normal=normalize(normal+((viewMatrix*vec4(vSide,0.)).xyz*bump.x+(viewMatrix*vec4(0.,1.,0.,0.)).xyz*bump.y)*.8);')
     .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=shine*night;').replace('#include <opaque_fragment>','#include <opaque_fragment>\ngl_FragColor.a=1.-mirror;')};m.customProgramCacheKey=()=>'walls'+hide;return m}
   // which cells belong to offices and which to shops decides how their windows are lit
-  const office=c=>/strip|punch|curtain|lobby|factory/.test(MODULES[c.m])?1:0,shop=c=>/shop/.test(MODULES[c.m])?1:0
+  const office=c=>/strip|punch|curtain|lobby|factory/.test(MODULES[c.m])?1:0,shop=c=>MODULES[c.m]!=='shop'?0:open(c)?2:1
   const put=(c,i,a)=>{a.place.set([c.x,c.y,c.z,c.key%977],i*4);a.extent.set([c.w,c.h,c.seed,c.finish],i*4);a.shade.set([...c.tint.map(v=>v*255),Math.min(254,c.row+1)],i*4);a.facing.set(c.n,i*2);a.use.set([office(c),shop(c)],i*2)}
   const room=n=>({place:new Float32Array(n*4),extent:new Float32Array(n*4),shade:new Uint8Array(n*4),facing:new Float32Array(n*2),use:new Uint8Array(n*2)})
   // light version: everything in one mesh per ground cell, which also casts all the shadows

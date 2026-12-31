@@ -9,6 +9,8 @@ import {cells} from '../walls.js'
 import {Walls} from './walls.js'
 import {Props} from './props.js'
 import {marks} from './marks.js'
+import {LightGrid,unpack} from './light.js'
+import {workLights,houseLights,standAt} from '../lamps.js'
 import {split,showNear,group,sphere} from './lod.js'
 import plan from '../facades.json'
 import equipment from '../props.json'
@@ -36,17 +38,16 @@ export class Stage{
   this.sun=new T.DirectionalLight(0xa4bcff,1.35);this.sun.castShadow=true;const n=[1024,2048,3072][level];this.sun.shadow.mapSize.set(n,n);const c=this.sun.shadow.camera;Object.assign(c,{left:-34,right:34,top:34,bottom:-34,near:1,far:170});this.sun.shadow.bias=-.0004;this.sun.shadow.normalBias=.03;this.sun.shadow.radius=2.5
   this.scene.add(this.sun,this.sun.target,new T.HemisphereLight(0x5d6d92,0x43352c,[2.3,1.25,1.25][level]));this.scene.environmentIntensity=1.45;if(!level)surface.wetDark.value=.95; // without reflections a dark wet street would just be black
   this.moon=MOON
-  this.pool=Array.from({length:[4,8,10][level]},()=>{const l=new T.PointLight(0xffffff,0,14,1.9);this.scene.add(l);return {l,src:null,k:0}})
  }
  async load(base,course,street,roofs,progress){
-  const files={'district.glb':3.38,'ground.webp':.8,'road.glb':1.1,'street.glb':.98,'course.glb':.79,'equipment.glb':.3,'runner.glb':.59,'walls.glb':.05,'signs.webp':.29,'kit.bin':.12,'trees.bin':.02,tex:1.65},total=Object.values(files).reduce((a,b)=>a+b);let got=0;const tick=(k,f=1)=>{got+=files[k]*f;progress(got/total)}
+  const files={'district.glb':3.38,'ground.webp':.8,'road.glb':1.1,'street.glb':.98,'course.glb':.79,'equipment.glb':.3,'runner.glb':.59,'walls.glb':.05,'signs.webp':.29,'kit.bin':.12,'light.bin':.7,'trees.bin':.02,tex:1.65},total=Object.values(files).reduce((a,b)=>a+b);let got=0;const tick=(k,f=1)=>{got+=files[k]*f;progress(got/total)}
   const get=async n=>{const r=await fetch(base+n);if(!r.ok)throw Error('下載失敗：'+n);const b=await r.arrayBuffer();tick(n);return b}
-  const image=async(n,color,opt={})=>{const b=new Blob([await (await fetch(base+n)).arrayBuffer()]),i=await createImageBitmap(b,{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'}),t=new T.Texture(i);t.flipY=false;t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;t.anisotropy=[4,8,12][this.level];Object.assign(t,opt);t.needsUpdate=true;return t}
+  const image=async(n,color,opt={})=>{const b=new Blob([await (await fetch(base+n)).arrayBuffer()]),i=await createImageBitmap(b,{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'}),t=new T.Texture(i);t.flipY=false;t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;t.anisotropy=[2,8,12][this.level];Object.assign(t,opt);t.needsUpdate=true;return t}
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),model=async n=>(await loader.parseAsync(await get(n),'')).scene
   const tex=this.tex={grain:grain()},sets=['concrete','brick','darkwood','tile','clay','metal','wood','asphalt']
-  const jobs=[model('district.glb'),model('street.glb'),model('course.glb'),model('runner.glb'),model('equipment.glb'),model('road.glb'),model('walls.glb'),get('kit.bin'),get('trees.bin'),image('ground.webp',false,{wrapS:T.ClampToEdgeWrapping,wrapT:T.ClampToEdgeWrapping}).then(t=>(tick('ground.webp'),t)),image('signs.webp',true,{anisotropy:16}).then(t=>(tick('signs.webp'),t)),
+  const jobs=[model('district.glb'),model('street.glb'),model('course.glb'),model('runner.glb'),model('equipment.glb'),model('road.glb'),model('walls.glb'),get('kit.bin'),get('light.bin').then(unpack),get('trees.bin'),image('ground.webp',false,{wrapS:T.ClampToEdgeWrapping,wrapT:T.ClampToEdgeWrapping}).then(t=>(tick('ground.webp'),t)),image('signs.webp',true,{anisotropy:16}).then(t=>(tick('signs.webp'),t)),
    Promise.all([...sets.flatMap(s=>[['col',1],['nor',0],['orm',0]].map(async([k,c])=>{tex[s+'_'+k]=await image(`tex/${s}_${k}.webp`,!!c)})),image('tex/fabric_nor.webp',false).then(t=>{tex.fabric_nor=t}),image('tex/asphalt_wear.webp',false).then(t=>{tex.asphalt_wear=t}),image('tex/marks.webp',false).then(t=>{tex.marks=t})]).then(()=>tick('tex'))]
-  const [city,shops,kit,runner,tops,roadway,modules,plantBin,treeBin,field,signs]=await Promise.all(jobs);tex.signs=signs;tex.road=field;this.runner=runner;const S=this.scene
+  const [city,shops,kit,runner,tops,roadway,modules,plantBin,lightBin,treeBin,field,signs]=await Promise.all(jobs);tex.signs=signs;tex.road=field;this.runner=runner;const S=this.scene
   this.night={value:1};this.facade=facadeMaterial(this.level?1024:512,[2,6,10][this.level],tex);const wall=this.facade.material,box=plantMaterial(this.night,tex),paint=paintMaterial(this.night),leaves=treeMaterial(this.night)
   const near=[];city.updateMatrixWorld(true);city.traverse(o=>{if(!o.isMesh)return;const g=o.name;if(g==='shell')o.visible=false;else if(g==='near'||g==='far'||g==='upper'){o.material=wall;o.receiveShadow=o.castShadow=g!=='far'}else if(g==='ground'){o.material=groundMaterial(this.night,tex);o.receiveShadow=true}else{o.material=paint;o.receiveShadow=true}if(g==='near'||g==='shell'||g==='ground')near.push(o)})
   S.add(city);this.solids=near.map(o=>{const s=o.geometry,g=new T.BufferGeometry(),p=s.attributes.position,a=new Float32Array(p.count*3),v=new T.Vector3();for(let i=0;i<p.count;i++)v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).toArray(a,i*3);g.setAttribute('position',new T.BufferAttribute(a,3));g.setIndex(s.index.clone());return g})
@@ -60,13 +61,13 @@ export class Stage{
   for(const cell of group(this.boxes.filter(k=>!unit(k)),110)){const m=plant(cell,box);m.geometry.boundingSphere=sphere(cell,14);m.frustumCulled=true;S.add(m)}
   S.add(plant(readBoxes(treeBin),leaves,treeGeometry([14,22,28][this.level])))
   const dress=root=>{root.traverse(o=>{if(o.isMesh){o.material=this.material(o.material.name);o.castShadow=!(this.level?/Lamp|Sign|Glass|Cable/:/Lamp|Sign|Glass|Cable|Bottle|Rubber|Steel$|Black|Leaf|Hold|Tread|Alu|Lemon|Iron/).test(o.material.name);o.receiveShadow=true}});S.add(root)};dress(shops);dress(kit);dress(roadway);roadway.traverse(o=>{if(o.isMesh)o.castShadow=/Kerb/.test(o.material.name)})
-  city.traverse(o=>{if(o.name==='far')this.farCity=o});split(this.farCity,550)
+  city.traverse(o=>{if(o.name==='far')this.farCity=o});for(const o of split(this.farCity,550))o.renderOrder=3
   const big=[];roadway.traverse(o=>{if(o.isMesh&&o.geometry.index.count>9000)big.push(o)});this.cells=big.flatMap(o=>split(o,70,/Iron|Tactile/.test(o.material.name)?45:110))
-  const sky=this.sky=new T.Mesh(new T.SphereGeometry(1500,48,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{rainGrain:{value:tex.grain},moonDir:{value:MOON},time:this.time},vertexShader:'varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position.z=gl_Position.w*.999999;}',fragmentShader:SKY}));sky.frustumCulled=false;sky.renderOrder=-1;S.add(sky)
-  this.beacons(course);this.lamps=[...street.lights,...this.workLights(course)].map(l=>({...l,p:new T.Vector3(...l.pos),c:new T.Color(...l.color)}));this.arrows(course)
+  const sky=this.sky=new T.Mesh(new T.SphereGeometry(1500,48,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{rainGrain:{value:tex.grain},moonDir:{value:MOON},time:this.time},vertexShader:'varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position.z=gl_Position.w*.999999;}',fragmentShader:SKY}));sky.frustumCulled=false;sky.renderOrder=5;S.add(sky)
+  this.beacons(course);this.grid=new LightGrid(lightBin,this.level);this.lamps=[...street.lights,...workLights(course),...houseLights(this.wallCells,equipment.props)].map(l=>({...l,p:new T.Vector3(...l.pos),c:new T.Color(...l.color)}));this.arrows(course)
  }
  /** Textures handed to shaders directly, which the materials do not list. */
- get shared(){return [...Object.values(this.tex),...this.facade.textures]}
+ get shared(){return [...Object.values(this.tex),...this.facade.textures,...this.grid.textures]}
  material(name){
   name=name.split('.')[0];if(this.mats.has(name))return this.mats.get(name);const t=this.tex;let m
   if(/^(Road(Paint|Mark)|Patch(Old)?|Seal|Gutter|Kerb|Base|Apron|Iron|IronB|Tactile)$/.test(name))m=roadPart(name,this.night,t)
@@ -88,15 +89,11 @@ export class Stage{
  /** The concrete scan used as wear on painted parts: brightness only, centred on one. */
  neutral(m){const old=m.onBeforeCompile;m.onBeforeCompile=(s,r)=>{old?.call(m,s,r);s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>','float wear=texture2D(map,vMapUv).g;diffuseColor.rgb*=clamp(mix(1.,wear*2.35,.62),.3,1.35);')};m.customProgramCacheKey=()=>'neutral'+(m.userData.wet??'')}
  /** Weave and wear in the colour itself, so cloth does not read as a smooth shell. */
- cloth(m){m.onBeforeCompile=s=>{s.uniforms.grain={value:this.tex.grain};s.fragmentShader='uniform sampler2D grain;\n'+s.fragmentShader.replace('#include <map_fragment>','vec2 cu=vNormalMapUv;diffuseColor.rgb*=.62+.5*texture2D(grain,cu*.11).r+.36*texture2D(grain,cu*.9).r;')};m.customProgramCacheKey=()=>'cloth'}
+ cloth(m){m.onBeforeCompile=s=>{s.uniforms.grain={value:this.tex.grain};s.fragmentShader='uniform sampler2D grain;\n'+s.fragmentShader.replace('#include <map_fragment>','vec2 cu=vNormalMapUv;diffuseColor.rgb*=.62+.5*texture2D(grain,cu*.11).r+.36*texture2D(grain,cu*.9).r;').replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(.045,.06,.085)*pow(1.-max(dot(normal,normalize(vViewPosition)),0.),3.);')};m.customProgramCacheKey=()=>'cloth'}
  masked(m,w){const old=m.onBeforeCompile;m.userData.wet=w;m.onBeforeCompile=(s,r)=>{old?.call(m,s,r);s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>','#include <opaque_fragment>\ngl_FragColor.a=1.-'+w.toFixed(2)+';')};const k=m.customProgramCacheKey;m.customProgramCacheKey=()=>'wet'+w+(k?.call(m)??'')}
- /** Site lamps that make the way over the roofs readable. */
- workLights(c){const L=[],add=(x,y,z,color,power,r=9,air=false)=>L.push({pos:[x,y,z],color,power,r,air}),W=[1,.74,.45],C=[.75,.9,1];for(const k of c.climbs){const o=k.type==='wall'?1.6:1.1;add(k.base[0]+k.n[0]*o,k.base[1]+1.8,k.base[2]+k.n[1]*o,W,6);if(k.height>5)add(k.base[0]+k.n[0]*o,k.base[1]+k.height-.6,k.base[2]+k.n[1]*o,W,6)}
-  c.checkpoints.forEach((p,i)=>{if(!i)return;const [x,z]=i===6||i===7?[p.pos[0],p.pos[2]]:this.standAt(p);add(x+(p.pos[0]-x)*.25,p.pos[1]+2.4,z+(p.pos[2]-z)*.25,W,i===6||i===7?6:15,11,i!==6&&i!==7)});for(const b of c.bars)add((b.a[0]+b.b[0])/2,b.a[1]+.3,(b.a[2]+b.b[2])/2,C,6);add(8,14.6,22,W,10);add(16,16.8,31.6,C,9);add(36,43.4,30,W,16,12);add(40.4,47.6,28.2,[1,.12,.06],14,12,true);add(-24,13.4,-8,C,9);add(-28,13.4,26,C,10);return L}
  /** Flood lamps on stands beside the roof checkpoints. */
  beacons(c){const pole=new T.CylinderGeometry(.022,.026,2.5,8).translate(0,1.25,0),foot=new T.CylinderGeometry(.22,.26,.06,16).translate(0,.03,0),head=new T.BoxGeometry(.4,.22,.08),glow=new T.PlaneGeometry(.35,.17)
-  c.checkpoints.forEach((p,i)=>{if(!i||i===6||i===7)return;const [x,z]=this.standAt(p),o=new T.Group(),steel=this.material('SteelDark'),add=(g,m,y=0,q=0)=>{const e=new T.Mesh(g,m);e.position.set(0,y,q);e.castShadow=m===steel;o.add(e)};add(pole,steel);add(foot,steel);add(head,steel,2.5);add(glow,this.material('LampWarm'),2.5,.045);o.position.set(x,p.pos[1],z);o.rotation.y=Math.atan2(p.pos[0]-x,p.pos[2]-z);this.scene.add(o)})}
- standAt(p){const a=p.yaw+Math.PI/2;return [p.pos[0]+Math.sin(a)*1.7,p.pos[2]+Math.cos(a)*1.7]}
+  c.checkpoints.forEach((p,i)=>{if(!i||i===6||i===7)return;const [x,z]=standAt(p),o=new T.Group(),steel=this.material('SteelDark'),add=(g,m,y=0,q=0)=>{const e=new T.Mesh(g,m);e.position.set(0,y,q);e.castShadow=m===steel;o.add(e)};add(pole,steel);add(foot,steel);add(head,steel,2.5);add(glow,this.material('LampWarm'),2.5,.045);o.position.set(x,p.pos[1],z);o.rotation.y=Math.atan2(p.pos[0]-x,p.pos[2]-z);this.scene.add(o)})}
  /** Sprayed arrows where the way is not obvious. */
  arrows(c){const s=new T.Shape([[-.13,-.75],[.13,-.75],[.13,.1],[.42,.1],[0,.75],[-.42,.1],[-.13,.1]].map(p=>new T.Vector2(...p))),g=new T.ShapeGeometry(s).rotateX(-Math.PI/2).rotateY(Math.PI),m=new T.MeshStandardMaterial({color:0xff6a10,emissive:0xff5a08,emissiveIntensity:.55,roughness:.5,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4,transparent:true,opacity:.86});this.arrowMesh=[];const P=c.path
   for(let i=1;i<P.length-1;i++){if(!P[i].to||!P[i-1].to)continue;const [ax,az]=P[i-1].to,[bx,bz]=P[i].to,d=Math.hypot(bx-ax,bz-az);if(d<2.4)continue;const n=i<3?3:d>7?2:1;for(let k=1;k<=n;k++){const t=k/(n+1),a=new T.Mesh(g,m);a.position.set(ax+(bx-ax)*t,(P[i].y??0)+3,az+(bz-az)*t);a.rotation.y=Math.atan2(bx-ax,bz-az);a.receiveShadow=true;this.arrowMesh.push(a)}}}
@@ -106,11 +103,8 @@ export class Stage{
  /** Lights near the player share a small pool; the night air gets its glow from the same list. */
  light(p,dt,post){
   this.walls.update(p);this.props.update(p);showNear(this.cells,p)
-  const near=this.lamps.map(l=>({l,d:l.p.distanceTo(p)/(l.r*.12+.9)})).sort((a,b)=>a.d-b.d),want=new Set(near.slice(0,this.pool.length).map(n=>n.l))
-  for(const s of this.pool){if(s.src&&want.has(s.src)){want.delete(s.src);s.k=Math.min(1,s.k+dt*3)}else s.k=Math.max(0,s.k-dt*4)}
-  for(const s of this.pool)if(s.k<=0&&want.size){const l=want.values().next().value;want.delete(l);s.src=l;s.l.position.copy(l.p);s.l.color.copy(l.c);s.l.distance=l.r*1.9;s.k=.001}
-  for(const s of this.pool)s.l.intensity=s.src?s.src.power*s.k*1.15:0
-  post.lamps=near.filter(n=>n.l.air!==false).slice(0,12).map(({l},i)=>{const k=l.power*.085*(1-Math.max(0,i-8)/4);return {x:l.p.x,y:l.p.y,z:l.p.z,r:l.c.r*k,g:l.c.g*k,b:l.c.b*k}})
+  const near=this.lamps.filter(l=>l.air!==false).map(l=>({l,d:l.p.distanceTo(p)/(l.r*.12+.9)})).sort((a,b)=>a.d-b.d),max=post.count
+  post.lamps=near.slice(0,max).map(({l},i)=>{const k=l.power*.085*(1-Math.max(0,i-max*.6)/(max*.4));return {x:l.p.x,y:l.p.y,z:l.p.z,r:l.c.r*k,g:l.c.g*k,b:l.c.b*k}})
   this.sun.target.position.copy(p);this.sun.position.copy(p).addScaledVector(MOON,80);const s=68/this.sun.shadow.mapSize.x,q=this.sun.target.position;q.set(Math.round(q.x/s)*s,Math.round(q.y/s)*s,Math.round(q.z/s)*s);this.sun.position.copy(q).addScaledVector(MOON,80)
  }
  /** Image-based light: the city itself, photographed from where the runner stands.

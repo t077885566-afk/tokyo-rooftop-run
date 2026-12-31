@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';import zlib from 'node:zlib'
+import {course,gear,plan} from './course.test.js';import {cells} from '../src/walls.js';import {GRID,workLights,houseLights} from '../src/lamps.js'
+const raw=zlib.gunzipSync(fs.readFileSync(new URL('../public/assets/light.bin',import.meta.url))),[X,Y,Z]=GRID.size,n=X*Y*Z,at=(x,y,z)=>{const i=[x,y,z].map((v,k)=>Math.floor((v-GRID.min[k])/GRID.cell[k]));return i[0]+X*(i[1]+Y*i[2])},lamp=i=>[0,1,2].reduce((s,k)=>s+(raw[k*n+i]/255)**2*GRID.range,0)
+test('the light volume has the expected size',()=>assert.equal(raw.length,n*8))
+test('every lamp of the current map is in the bake',()=>{let dark=0,all=0;for(const l of [...workLights(course),...houseLights(cells(plan.walls),gear.props)]){if(l.pos.some((v,k)=>v<GRID.min[k]+2||v>GRID.min[k]+GRID.size[k]*GRID.cell[k]-2))continue;const around=[[0,0,0],[0,-1.5,0],[1,0,0],[-1,0,0],[0,0,1],[0,0,-1]].map(d=>lamp(at(...l.pos.map((v,k)=>v+d[k]))));all++;if(Math.max(...around)<.15)dark++}assert.ok(all>150&&dark<4,`${dark} of ${all} lamps are dark`)})
+test('checkpoints are lit enough to land on',()=>{for(const c of course.checkpoints.slice(1))assert.ok(lamp(at(c.pos[0],c.pos[1]+1,c.pos[2]))>.3,c.name)})

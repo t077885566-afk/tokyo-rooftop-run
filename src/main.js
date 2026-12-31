@@ -14,6 +14,7 @@ import {Character} from './view/character.js'
 import {Input} from './input.js'
 import {Sound} from './audio.js'
 import {summary,footprint} from './bench.js'
+import {Scaler} from './scaler.js'
 const $=id=>document.getElementById(id),canvas=$('view'),params=new URLSearchParams(location.search),store={get(k){try{return localStorage.getItem('roof:'+k)}catch{return null}},set(k,v){try{localStorage.setItem('roof:'+k,v)}catch{}}}
 const coarse=matchMedia('(pointer:coarse)').matches,clock=t=>`${Math.floor(t/60)}:${(t%60).toFixed(1).padStart(4,'0')}`,V=(...a)=>new T.Vector3(...a),clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 $('quality').value=params.get('q')??store.get('quality')??'auto'
@@ -63,13 +64,13 @@ async function boot(){
   camera.position.copy(eye);camera.lookAt(pivot.clone().addScaledVector(f,8));fov+=((s==='zip'?80:62+clamp(player.speed-5,0,7)*1.5)+(innerHeight>innerWidth?12:0)-fov)*Math.min(1,dt*3.5);camera.fov=fov;figure.root.visible=dist>1.3
  }
  function resize(){const dpr=Math.min(devicePixelRatio||1,[1.5,1.25,1.5][level]),w=Math.max(2,Math.floor(innerWidth*dpr*scale)),h=Math.max(2,Math.floor(innerHeight*dpr*scale));renderer.setPixelRatio(1);renderer.setSize(w,h,false);post.size(w,h);camera.aspect=innerWidth/innerHeight}
- const cap=[1.7e6,2.4e6,4.2e6][level];scale=Math.min(1,Math.sqrt(cap/(innerWidth*innerHeight*Math.min(devicePixelRatio||1,1.5)**2)));let top=scale;addEventListener('resize',resize);resize()
- player.update(1/120,{move:{x:0,z:0},up:0,side:0});figure.update(player,.016,0);probe(true)
+ const cap=[1.7e6,2.4e6,4.2e6][level];scale=Math.min(1,Math.sqrt(cap/(innerWidth*innerHeight*Math.min(devicePixelRatio||1,1.5)**2)));const top=scale,scaler=new Scaler(top,top*(+store.get('scale:'+level)||1));scale=scaler.scale;addEventListener('resize',resize);resize()
+ player.update(1/120,{move:{x:0,z:0},up:0,side:0});figure.update(player,.016,0);stage.grid.light(stage.scene);probe(true)
  let last=performance.now(),rest=0,bench=null;const H=1/120
  /** One automatic lap at a fixed resolution, so two versions or two devices can be compared. */
  function measure(){mode='title';demo=new Runner(course);restart();scale=top;resize();$('menu').hidden=true;$('hud').hidden=true;$('touch').hidden=true;$('hint').textContent='效能測試中，約一分鐘';$('hint').classList.add('on');$('hud').hidden=false;$('clock').hidden=$('count').hidden=$('pause').hidden=true;bench={ms:[],cpu:[],calls:0,tris:0,skip:30}}
- function measured(){const s=summary(bench.ms),f=footprint(stage.scene,post,stage.shared),b=bench;bench=null;$('hint').classList.remove('on');$('clock').hidden=$('count').hidden=$('pause').hidden=false;$('hud').hidden=true;$('menu').hidden=false
-  const rows=[['版本',__VERSION__],['畫質／解析度',`${['低','中','高'][level]}　${post.w}×${post.h}`],['平均 FPS',s.fps],['最慢 1% FPS',s.low1],['影格時間 平均／P99／最長',`${s.mean}／${s.p99}／${s.max} ms`],['其中程式運算 平均',`${(b.cpu.reduce((x,y)=>x+y,0)/Math.max(1,b.cpu.length)).toFixed(1)} ms`],['最多繪製呼叫／三角面',`${b.calls}／${b.tris.toLocaleString()}`],['場景三角面',f.triangles.toLocaleString()],['記憶體估計 材質／模型／畫面緩衝',`${f.texturesMB}／${f.geometryMB}／${f.targetsMB} MB`]]
+ function measured(){const s=summary(bench.ms),shown=`${post.w}×${post.h}`,f=footprint(stage.scene,post,stage.shared),b=bench;bench=null;scaler.scale=top;scaler.feed(s.mean/1000);scale=scaler.scale;resize();store.set('scale:'+level,(scale/top).toFixed(3));frames=[];$('hint').classList.remove('on');$('clock').hidden=$('count').hidden=$('pause').hidden=false;$('hud').hidden=true;$('menu').hidden=false
+  const rows=[['版本',__VERSION__],['畫質／解析度',`${['低','中','高'][level]}　${shown}`],['平均 FPS',s.fps],['遊玩時改用的解析度',`${post.w}×${post.h}`],['最慢 1% FPS',s.low1],['影格時間 平均／P99／最長',`${s.mean}／${s.p99}／${s.max} ms`],['其中程式運算 平均',`${(b.cpu.reduce((x,y)=>x+y,0)/Math.max(1,b.cpu.length)).toFixed(1)} ms`],['最多繪製呼叫／三角面',`${b.calls}／${b.tris.toLocaleString()}`],['場景三角面',f.triangles.toLocaleString()],['記憶體估計 材質／模型／畫面緩衝',`${f.texturesMB}／${f.geometryMB}／${f.targetsMB} MB`]]
   $('report').hidden=false;$('result').textContent=rows.map(r=>r.join('：')).join('\n')}
  $('bench').onclick=measure;$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('result').textContent);$('copy').textContent='已複製'}catch{getSelection().selectAllChildren($('result'));$('copy').textContent='請長按文字複製'}}
  let frozen=false,tick=0
@@ -77,7 +78,7 @@ async function boot(){
  function step(dt){time+=dt;rest+=dt;while(rest>=H){rest-=H;player.update(H,demo.input(player))}rules();figure.update(player,dt,time);view(dt)}
  function frame(now,force){
   const begun=performance.now(),raw=(now-last)/1000;last=now;const dt=force??Math.min(raw,.05);time+=dt;renderer.info.reset()
-  if(bench){if(bench.skip-->0);else if(!force)bench.ms.push(raw*1000)}else if(!force&&raw<.2){frames.push(raw);if(frames.length>=50){const a=frames.reduce((x,y)=>x+y)/frames.length;frames=[];const q=a>.0215?Math.max(.42,scale*.88):a<.0135&&scale<top?Math.min(top,scale*1.06):scale;if(Math.abs(q-scale)>.01){scale=q;resize()}}}
+  if(bench){if(bench.skip-->0);else if(!force)bench.ms.push(raw*1000)}else if(!force&&raw<.2){frames.push(raw);if(frames.length>=50){const a=frames.reduce((x,y)=>x+y)/frames.length;frames=[];if(scaler.feed(a)){scale=scaler.scale;resize();store.set('scale:'+level,(scale/top).toFixed(3))}}}
   if(frozen){camera.fov=fov}else if(mode!=='pause'){rest+=dt;while(rest>=H){rest-=H;if(mode==='play'){const i=input.read(yaw);if(!started&&(i.move.x||i.move.z||i.jump))started=true;player.update(H,i)}else if(demo){player.update(H,demo.input(player));if(demo.i>=course.path.length||player.dead){if(bench&&bench.ms.length)measured();demo=new Runner(course);player.reset(0);figure.smoothY=null;post.cut();probe()}}else player.update(H,{move:{x:0,z:0},up:0,side:0})}
    if(mode==='play'&&started&&want)runTime+=dt;rules();figure.update(player,dt,time);view(dt);sound.update(player,figure.phase)}
   if(probeAt!==player.checkpoint)probe();stage.probeStep()
