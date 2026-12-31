@@ -5,6 +5,9 @@ import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {facadeMaterial,plantMaterial,plant} from './facade.js'
 import {groundMaterial,roadPart,street as surface,paintMaterial,treeMaterial,treeGeometry,grain} from './ground.js'
 import {readBoxes,clearPlant} from '../world.js'
+import {cells} from '../walls.js'
+import {Walls} from './walls.js'
+import plan from '../facades.json'
 const MOON=new T.Vector3(-.46,.62,-.5).normalize()
 const SKY=`varying vec3 vDir;uniform sampler2D rainGrain;uniform vec3 moonDir;uniform float time;
  void main(){vec3 d=normalize(vDir);float h=max(d.y,0.);vec3 c=mix(vec3(.105,.072,.075),vec3(.018,.028,.056),1.-exp(-h*5.5));c=mix(c,vec3(.0045,.008,.021),smoothstep(.12,.85,h));
@@ -31,20 +34,21 @@ export class Stage{
   this.pool=Array.from({length:[4,8,10][level]},()=>{const l=new T.PointLight(0xffffff,0,14,1.9);this.scene.add(l);return {l,src:null,k:0}})
  }
  async load(base,course,street,roofs,progress){
-  const files={'district.glb':3.38,'ground.webp':.8,'road.glb':1.1,'street.glb':.98,'course.glb':.79,'roofs.glb':1.33,'runner.glb':.59,'signs.webp':.29,'kit.bin':.12,'trees.bin':.02,tex:1.65},total=Object.values(files).reduce((a,b)=>a+b);let got=0;const tick=(k,f=1)=>{got+=files[k]*f;progress(got/total)}
+  const files={'district.glb':3.38,'ground.webp':.8,'road.glb':1.1,'street.glb':.98,'course.glb':.79,'roofs.glb':1.33,'runner.glb':.59,'walls.glb':.05,'signs.webp':.29,'kit.bin':.12,'trees.bin':.02,tex:1.65},total=Object.values(files).reduce((a,b)=>a+b);let got=0;const tick=(k,f=1)=>{got+=files[k]*f;progress(got/total)}
   const get=async n=>{const r=await fetch(base+n);if(!r.ok)throw Error('下載失敗：'+n);const b=await r.arrayBuffer();tick(n);return b}
   const image=async(n,color,opt={})=>{const b=new Blob([await (await fetch(base+n)).arrayBuffer()]),i=await createImageBitmap(b,{imageOrientation:'none',premultiplyAlpha:'none',colorSpaceConversion:'none'}),t=new T.Texture(i);t.flipY=false;t.wrapS=t.wrapT=T.RepeatWrapping;t.colorSpace=color?T.SRGBColorSpace:T.NoColorSpace;t.anisotropy=[4,8,12][this.level];Object.assign(t,opt);t.needsUpdate=true;return t}
   const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder),model=async n=>(await loader.parseAsync(await get(n),'')).scene
   const tex=this.tex={grain:grain()},sets=['concrete','brick','darkwood','tile','clay','metal','wood','asphalt']
-  const jobs=[model('district.glb'),model('street.glb'),model('course.glb'),model('runner.glb'),model('roofs.glb'),model('road.glb'),get('kit.bin'),get('trees.bin'),image('ground.webp',false,{wrapS:T.ClampToEdgeWrapping,wrapT:T.ClampToEdgeWrapping}).then(t=>(tick('ground.webp'),t)),image('signs.webp',true,{anisotropy:16}).then(t=>(tick('signs.webp'),t)),
+  const jobs=[model('district.glb'),model('street.glb'),model('course.glb'),model('runner.glb'),model('roofs.glb'),model('road.glb'),model('walls.glb'),get('kit.bin'),get('trees.bin'),image('ground.webp',false,{wrapS:T.ClampToEdgeWrapping,wrapT:T.ClampToEdgeWrapping}).then(t=>(tick('ground.webp'),t)),image('signs.webp',true,{anisotropy:16}).then(t=>(tick('signs.webp'),t)),
    Promise.all([...sets.flatMap(s=>[['col',1],['nor',0],['orm',0]].map(async([k,c])=>{tex[s+'_'+k]=await image(`tex/${s}_${k}.webp`,!!c)})),image('tex/fabric_nor.webp',false).then(t=>{tex.fabric_nor=t}),image('tex/asphalt_wear.webp',false).then(t=>{tex.asphalt_wear=t}),image('tex/marks.webp',false).then(t=>{tex.marks=t})]).then(()=>tick('tex'))]
-  const [city,shops,kit,runner,tops,roadway,plantBin,treeBin,field,signs]=await Promise.all(jobs);tex.signs=signs;tex.road=field;this.runner=runner;const S=this.scene
+  const [city,shops,kit,runner,tops,roadway,modules,plantBin,treeBin,field,signs]=await Promise.all(jobs);tex.signs=signs;tex.road=field;this.runner=runner;const S=this.scene
   this.night={value:1};this.facade=facadeMaterial(this.level?1024:512,[2,6,10][this.level],tex);const wall=this.facade.material,box=plantMaterial(this.night),paint=paintMaterial(this.night),leaves=treeMaterial(this.night)
-  const near=[];city.updateMatrixWorld(true);city.traverse(o=>{if(!o.isMesh)return;const g=o.name;if(g==='near'||g==='far'){o.material=wall;o.receiveShadow=o.castShadow=g==='near'}else if(g==='ground'){o.material=groundMaterial(this.night,tex);o.receiveShadow=true}else{o.material=paint;o.receiveShadow=true}if(g==='near'||g==='ground')near.push(o)})
+  const near=[];city.updateMatrixWorld(true);city.traverse(o=>{if(!o.isMesh)return;const g=o.name;if(g==='shell')o.visible=false;else if(g==='near'||g==='far'||g==='upper'){o.material=wall;o.receiveShadow=o.castShadow=g!=='far'}else if(g==='ground'){o.material=groundMaterial(this.night,tex);o.receiveShadow=true}else{o.material=paint;o.receiveShadow=true}if(g==='near'||g==='shell'||g==='ground')near.push(o)})
   S.add(city);this.solids=near.map(o=>{const s=o.geometry,g=new T.BufferGeometry(),p=s.attributes.position,a=new Float32Array(p.count*3),v=new T.Vector3();for(let i=0;i<p.count;i++)v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).toArray(a,i*3);g.setAttribute('position',new T.BufferAttribute(a,3));g.setIndex(s.index.clone());return g})
   this.boxes=clearPlant(readBoxes(plantBin),course);const poles=street.solids.filter(s=>s.size[0]===.4&&s.size[2]===.4).map(s=>s.pos)
   this.boxes=this.boxes.filter(k=>!poles.some(p=>Math.hypot(k.x-p[0],k.z-p[2])<1.7&&k.h<10&&Math.min(k.l,k.d)<.7&&k.l<3)&&!(k.kind===0&&k.h<.06&&k.x>27&&k.z>-52&&k.z<-34))
   this.boxes=this.boxes.filter(k=>!roofs.some(r=>Math.hypot(k.x-r.pos[0],k.z-r.pos[2])<1.8&&Math.min(k.l,k.d)>.35))
+  this.boxes.push(...plan.steps);this.cells=cells(plan.walls);this.walls=new Walls(this.cells,modules,tex,this.night,this.level);S.add(this.walls.group)
   S.add(plant(this.boxes,box),plant(readBoxes(treeBin),leaves,treeGeometry([14,22,28][this.level])))
   const dress=root=>{root.traverse(o=>{if(o.isMesh){o.material=this.material(o.material.name);o.castShadow=!/Lamp|Sign|Glass|Cable/.test(o.material.name);o.receiveShadow=true}});S.add(root)};dress(shops);dress(kit);dress(tops);dress(roadway);roadway.traverse(o=>{if(o.isMesh)o.castShadow=/Kerb/.test(o.material.name)})
   const sky=this.sky=new T.Mesh(new T.SphereGeometry(1500,48,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{rainGrain:{value:tex.grain},moonDir:{value:MOON},time:this.time},vertexShader:'varying vec3 vDir;void main(){vDir=position;gl_Position=projectionMatrix*mat4(mat3(viewMatrix))*vec4(position,1.);gl_Position.z=gl_Position.w*.999999;}',fragmentShader:SKY}));sky.frustumCulled=false;sky.renderOrder=-1;S.add(sky)
@@ -90,6 +94,7 @@ export class Stage{
  lantern(rect){const g=new T.Group(),pts=Array.from({length:13},(_,t)=>new T.Vector2(Math.sin(t/12*Math.PI)**.55*.13+.055,-Math.cos(t/12*Math.PI)*.2)),q=new T.LatheGeometry(pts,24),u=q.attributes.uv,[x,y,w,h]=rect;for(let i=0;i<u.count;i++)u.setXY(i,x+w*u.getX(i),y+h*(1-u.getY(i)));const body=new T.Mesh(q,this.material('Sign')),cap=new T.CylinderGeometry(.075,.075,.04,18);g.add(body);for(const k of [-.215,.215]){const c=new T.Mesh(cap,this.material('Black'));c.position.y=k;g.add(c)}return g}
  /** Lights near the player share a small pool; the night air gets its glow from the same list. */
  light(p,dt,post){
+  this.walls.update(p)
   const near=this.lamps.map(l=>({l,d:l.p.distanceTo(p)/(l.r*.12+.9)})).sort((a,b)=>a.d-b.d),want=new Set(near.slice(0,this.pool.length).map(n=>n.l))
   for(const s of this.pool){if(s.src&&want.has(s.src)){want.delete(s.src);s.k=Math.min(1,s.k+dt*3)}else s.k=Math.max(0,s.k-dt*4)}
   for(const s of this.pool)if(s.k<=0&&want.size){const l=want.values().next().value;want.delete(l);s.src=l;s.l.position.copy(l.p);s.l.color.copy(l.c);s.l.distance=l.r*1.9;s.k=.001}

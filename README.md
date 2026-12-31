@@ -42,10 +42,11 @@ npm run build    # 輸出到 dist/
 node tools/map/extract.mjs <tokyo-night-racing>/public/assets/c1 public/assets   # 裁切地圖
 node tools/map/course.mjs && node tools/map/roofs.mjs                            # 路線與屋頂擺設
 node tools/map/road.mjs                                                          # 路緣、側溝、標線與道路範圍圖
+node tools/map/walls.mjs                                                         # 路線旁建築的立面（要在 extract 之後跑）
 node tools/signs/build.mjs                                                       # 招牌圖集
 pip install bpy==5.1.2 numpy scipy scikit-image
 python tools/textures/asphalt.py && python tools/textures/marks.py               # 柏油與路面文字
-for f in course street road roofs runner; do python tools/blender/$f.py; done         # Blender 模型
+for f in course street road roofs runner walls; do python tools/blender/$f.py; done         # Blender 模型
 node tools/pack.mjs                                                              # 壓縮
 ```
 

@@ -1,0 +1,6 @@
+import test from 'node:test';import assert from 'node:assert/strict'
+import {plan,world,course} from './course.test.js';import {cells,wallBoxes,MODULES,REACH} from '../src/walls.js'
+const list=cells(plan.walls)
+test('modules cover every planned wall exactly, without holes',()=>{const want=plan.walls.reduce((s,w)=>s+w.l*(w.hi-w.lo),0),got=list.reduce((s,c)=>s+c.w*c.h,0);assert.ok(Math.abs(got/want-1)<.002,`${got} ${want}`);for(const w of plan.walls)assert.equal(new Set(w.rows.map(r=>r.length)).size,1);for(const c of list)assert.ok(MODULES[c.m]&&c.w>0&&c.h>0&&REACH[MODULES[c.m]]!==undefined)})
+test('every cell lies on a wall that stops the runner',()=>{let miss=0;for(const c of list){if(c.h<.3||c.w<.3)continue;const h=world.cast({x:c.x+c.n[0]*.8,y:c.y,z:c.z+c.n[1]*.8},{x:-c.n[0],y:0,z:-c.n[1],dot(v){return this.x*v.x+this.y*v.y+this.z*v.z}},1);if(!h)miss++}assert.equal(miss,0)})
+test('solid wall parts leave the climbs free',()=>{for(const b of wallBoxes(list))for(const k of course.climbs){const x=k.base[0]+k.n[0]*.35,z=k.base[2]+k.n[1]*.35,c=Math.cos(b.yaw),s=Math.sin(b.yaw),dx=x-b.x,dz=z-b.z,u=dx*c-dz*s,v=dx*s+dz*c;if(b.y<k.base[1]+k.height&&b.y+b.h>k.base[1])assert.ok(Math.abs(u)>b.l/2+.3||Math.abs(v)>b.d/2+.2,`climb ${k.base} blocked`)}})

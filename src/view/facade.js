@@ -100,7 +100,7 @@ export function facadeMaterial(size,anisotropy,tex){
    // Rooms: seeded per building, storey and bay, so no two walls share a pattern.
    vec2 room=floor(st*4.);float kind=layer;vec3 key=vec3(floor(vCell.x),level,vInfo.z);
    float r=h1(key+.7),storeyOn=h1(vec3(level,vInfo.z,3.)),office=step(.5,kind)*step(kind,3.5)+step(8.5,kind)*step(kind,9.5);
-   float busy=kind>10.5&&kind<11.5?.86:kind>11.5&&kind<12.5?.8:kind>6.5&&kind<7.5?.58:kind>7.5&&kind<8.5?.4:office>.5?(storeyOn>.62?.82:.09):kind>9.5&&kind<10.5?.1:.34;
+   float busy=kind>10.5&&kind<11.5?.5:kind>11.5&&kind<12.5?.62:kind>6.5&&kind<7.5?.58:kind>7.5&&kind<8.5?.4:office>.5?(storeyOn>.62?.82:.09):kind>9.5&&kind<10.5?.1:.34;
    float near=1.-smoothstep(.35,1.1,far);windowOn=mix(busy*.8,step(r,busy),near);
    float tone=h1(key+9.1);vec3 warm=vec3(1.,.66,.34),cool=vec3(.82,.93,1.),white=vec3(1.,.85,.64);
    lamp=office>.5?mix(cool,white,step(.66,h1(vec3(vInfo.z,level,7.)))):mix(warm,white,step(.55,tone));lamp=mix(lamp,mix(white,warm,.35),1.-near);
@@ -120,7 +120,7 @@ export function facadeMaterial(size,anisotropy,tex){
    .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\n metalnessFactor=relief.r*(layer>2.5&&layer<3.5?.62:.4);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.52,.58),relief.r*(layer>2.5&&layer<3.5?.42:.22));')
    .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
    {vec2 b=(relief.gb-.502)*(1.-smoothstep(.04,.3,far))*1.5;float tilt=(h1(key+5.5)-.5)*.035*relief.r;float rough=(1.-relief.r)*(1.-pool)*(1.-smoothstep(.02,.2,far*3.));normal=normalize(normal+normalize(vAlong)*(b.x+tilt+grit.x*rough*.75)+normalize(vUpward)*(b.y+tilt*.6+grit.y*rough*.75));}`)
-   .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n if(!roofed)totalEmissiveRadiance+=lamp*(relief.r*windowOn*night*(kind>10.5&&kind<12.5?1.15:.8));').replace('#include <opaque_fragment>','#include <opaque_fragment>\n gl_FragColor.a=1.-max(relief.r*.5,roofed?wet:0.);')
+   .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n if(!roofed)totalEmissiveRadiance+=lamp*(relief.r*windowOn*night*(kind>10.5&&kind<12.5?.72:.7));').replace('#include <opaque_fragment>','#include <opaque_fragment>\n gl_FragColor.a=1.-max(relief.r*.5,roofed?wet:0.);')
  }
  m.customProgramCacheKey=()=>'roof-facade'
  return {material:m,night,textures,dispose(){for(const t of textures)t.dispose();m.dispose()}}

@@ -3,6 +3,7 @@ import course from './course.json'
 import street from './street.json'
 import roofs from './roofs.json'
 import {World,solidGeometry,boxGeometry} from './world.js'
+import {wallBoxes} from './walls.js'
 import {Player,TUNE} from './player.js'
 import {Runner} from './runner.js'
 import {Stage} from './view/stage.js'
@@ -25,7 +26,7 @@ async function boot(){
  renderer.toneMapping=T.NoToneMapping;renderer.outputColorSpace=T.LinearSRGBColorSpace;renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;renderer.info.autoReset=false
  const camera=new T.PerspectiveCamera(64,1,.12,1700),stage=new Stage(renderer,level),input=new Input(canvas),sound=new Sound()
  await stage.load('./assets/',course,street,roofs,k=>$('load').firstElementChild.style.width=k*100+'%')
- const fixed=[...stage.solids,...street.solids.map(solidGeometry),...roofs.map(solidGeometry),...stage.boxes.filter(k=>k.kind!==4&&k.h>.12&&Math.min(k.l,k.d)>.06&&Math.hypot(k.x,k.z)<150).map(boxGeometry)],world=new World([...fixed,...course.solids.map(solidGeometry)]),sight=new World([...fixed,...course.solids.filter(s=>s.style==='podium').map(solidGeometry)]);stage.ground(world,course)
+ const fixed=[...stage.solids,...street.solids.map(solidGeometry),...roofs.map(solidGeometry),...stage.boxes.filter(k=>k.kind!==4&&k.h>.12&&Math.min(k.l,k.d)>.06&&Math.hypot(k.x,k.z)<150).map(boxGeometry)],world=new World([...fixed,...wallBoxes(stage.cells).map(boxGeometry),...course.solids.map(solidGeometry)]),sight=new World([...fixed,...course.solids.filter(s=>s.style==='podium').map(solidGeometry)]);stage.ground(world,course)
  const figure=new Character(stage.runner,n=>stage.material(n));stage.scene.add(figure.root);const player=new Player(world,course),post=new Post(renderer,camera,stage.tex,level);post.compose.uniforms.moonDir.value.copy(stage.moon)
  // Lanterns
  const lanterns=course.lanterns.map(p=>{const m=stage.lantern([0, 0.673828125, 0.1875, 0.125]);m.position.set(...p);m.userData.y=p[1];stage.scene.add(m);return m})

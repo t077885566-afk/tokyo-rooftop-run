@@ -1,11 +1,13 @@
 import test from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs'
 import {meshes} from '../tools/check/load.mjs';import {World,solidGeometry,boxGeometry,readBoxes,clearPlant} from '../src/world.js'
+import {cells,wallBoxes} from '../src/walls.js'
 import {Player} from '../src/player.js';import {Runner} from '../src/runner.js'
 export const course=JSON.parse(fs.readFileSync(new URL('../src/course.json',import.meta.url)))
 const bin=fs.readFileSync(new URL('../public/assets/kit.bin',import.meta.url)),kit=clearPlant(readBoxes(bin.buffer.slice(bin.byteOffset,bin.byteOffset+bin.length)),course)
 const m=await meshes(new URL('../public/assets/district.glb',import.meta.url).pathname)
 const street=JSON.parse(fs.readFileSync(new URL('../src/street.json',import.meta.url))),roofs=JSON.parse(fs.readFileSync(new URL('../src/roofs.json',import.meta.url)))
-export const world=new World([...street.solids.map(solidGeometry),...roofs.map(solidGeometry),...m.near,...m.ground,...course.solids.map(solidGeometry),...kit.filter(k=>k.kind!==4&&k.h>.12&&Math.min(k.l,k.d)>.06&&Math.hypot(k.x,k.z)<150).map(boxGeometry)])
+export const plan=JSON.parse(fs.readFileSync(new URL('../src/facades.json',import.meta.url)))
+export const world=new World([...street.solids.map(solidGeometry),...roofs.map(solidGeometry),...m.near,...wallBoxes(cells(plan.walls)).map(boxGeometry),...plan.steps.map(boxGeometry),...m.ground,...course.solids.map(solidGeometry),...kit.filter(k=>k.kind!==4&&k.h>.12&&Math.min(k.l,k.d)>.06&&Math.hypot(k.x,k.z)<150).map(boxGeometry)])
 function play(limit=240,log=false){
  const p=new Player(world,course),r=new Runner(course),dt=1/120;let t=0,stuck=0,last=-1,deaths=0,jump=false;const splits=[]
  for(;t<limit;t+=dt){const q=r.input(p);p.update(dt,q);p.events.length=0
