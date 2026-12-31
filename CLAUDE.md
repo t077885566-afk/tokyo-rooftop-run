@@ -12,4 +12,4 @@
 - 實機基準：iPhone、低畫質、v0.3.0 平均 39 FPS，v0.4.0 平均 44.5 FPS，瓶頸在顯示卡。加東西前先看 `docs/pr3/README.md` 的成本。
 - 跑步動作刻意誇張（手腳同時張到最開），不要改回照真人比例。
 - 地面必須連續無洞：重裁地圖或重跑 `road.mjs` 後要跑 `ground.mjs`，`tests/ground.test.js` 會檢查。
-- 操控的規則在 `src/control.js` 與 `src/player.js`，改了要跑 `tests/control.test.js`（用模擬手指操作，不是自動路線）。
+- 操控的規則在 `src/control.js` 與 `src/player.js`，邊緣判斷在 `src/edge.js`，改了要跑 `tests/control.test.js` 與 `tests/edge.test.js`（用模擬手指操作，不是自動路線）。

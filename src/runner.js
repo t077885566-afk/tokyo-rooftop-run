@@ -11,6 +11,8 @@ export class Runner{
    return {...none,sprint:false,move:toward(c.base[0],c.base[2])}}
   if('bar' in step){const b=this.course.bars[step.bar];if(this.held===this.i&&p.state!=='bar'){this.held=null;this.i++;return none}if(p.state==='bar')this.held=this.i;return {...none,move:toward(b.b[0]+(b.b[0]-b.a[0]),b.b[2]+(b.b[2]-b.a[2]),1)}}
   if('zip' in step){if(this.held===this.i&&p.state!=='zip'){this.held=null;this.i++;return none}if(p.state==='zip')this.held=this.i;return none}
+  // A gap that the edge guard stops at is jumped, as a player would.
+  if(p.state==='ground'&&p.assist&&p.brink&&p.urge&&p.brink.gap<.6&&(p.speed<2.5||step.jump&&Math.hypot(step.to[0]-p.pos.x,step.to[1]-p.pos.z)<3)){const m=toward(...step.to);if(m.x*p.brink.nx+m.z*p.brink.nz>.3){if(step.jump&&Math.hypot(step.to[0]-p.pos.x,step.to[1]-p.pos.z)<3)this.i++;return {...none,move:m,jump:true}}}
   const d=Math.hypot(step.to[0]-p.pos.x,step.to[1]-p.pos.z),r=step.jump||step.slide?.55:.8
   if(d<r&&(p.state==='ground'||!step.y&&!step.jump)){this.i++;return {...none,move:toward(...step.to),jump:!!step.jump,crouch:!!step.slide}}
   const narrow=this.course.beams.some(b=>{const l=(b.b[0]-b.a[0])**2+(b.b[2]-b.a[2])**2,t=((p.pos.x-b.a[0])*(b.b[0]-b.a[0])+(p.pos.z-b.a[2])*(b.b[2]-b.a[2]))/l;return t>-.4&&t<1.2&&Math.hypot(b.a[0]+(b.b[0]-b.a[0])*t-p.pos.x,b.a[2]+(b.b[2]-b.a[2])*t-p.pos.z)<1.2&&Math.abs(p.pos.y-b.a[1])<.6})
