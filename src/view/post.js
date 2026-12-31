@@ -26,8 +26,8 @@ const SSR=COMMON+`uniform sampler2D tScene,rainGrain;uniform int steps;
   for(int i=0;i<5;i++){float m=(last+t)*.5;vec3 p=c+r*m;vec4 q=proj*vec4(p,1.);vec2 u=q.xy/q.w*.5+.5;if(viewAt(u).z>p.z){t=m;uv=u;}else last=m;}
   vec2 e=smoothstep(vec2(0.),vec2(.1,.14),uv)*smoothstep(vec2(0.),vec2(.1,.05),1.-uv);float f=pow(1.-max(0.,dot(-v,n)),5.),k=(.05+.95*f)*mix(.55,1.,mirror)*wet*mix(.75,1.,level);
   float a=clamp(k*1.35,0.,.92)*e.x*e.y*(1.-smoothstep(30.,60.,t));o=vec4(min(texture(tScene,uv).rgb,vec3(14.))*a,a);}`
-const LAMPS=12
-const COMPOSE=COMMON+`uniform sampler2D tScene,tAO,tSSR,rainGrain;uniform vec2 half_;uniform float useAO,useSSR,density,time;uniform vec4 lampPos[${LAMPS}];uniform vec3 lampCol[${LAMPS}];uniform vec3 moonDir;
+const COUNT=[6,10,12]
+const compose=LAMPS=>COMMON+`uniform sampler2D tScene,tAO,tSSR,rainGrain;uniform vec2 half_;uniform float useAO,useSSR,density,time;uniform vec4 lampPos[${LAMPS}];uniform vec3 lampCol[${LAMPS}];uniform vec3 moonDir;
  void main(){vec4 s=texture(tScene,vUv);vec3 c=viewAt(vUv),col=s.rgb;bool sky=texture(tDepth,vUv).r>.99999;
   if(useSSR>.5&&!sky){vec4 r=vec4(0.);float w=0.;for(int i=0;i<5;i++){vec2 d=i==0?vec2(0.):i==1?vec2(1.,0.):i==2?vec2(-1.,0.):i==3?vec2(0.,1.):vec2(0.,-1.);float k=i==0?2.:1.;r+=texture(tSSR,vUv+d*half_)*k;w+=k;}r/=w;col=r.rgb+col*(1.-r.a);}
   if(useAO>.5&&!sky){float a=0.,w=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 q=texture(tAO,vUv+vec2(x,y)*half_).rg;float k=exp(-abs(q.g+c.z)*3./(1.-c.z*.06));a+=q.r*k;w+=k;}a=w>.001?a/w:1.;a=mix(a,1.,smoothstep(.7,2.6,dot(col,vec3(.3,.5,.2))));col*=mix(vec3(1.),vec3(a)*vec3(1.,1.,1.02),.92);}
@@ -66,13 +66,13 @@ const FINAL=`precision highp float;in vec2 vUv;out vec4 o;uniform sampler2D t,bl
 const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=Math.floor(i/b)}return r}
 export class Post{
  constructor(renderer,camera,tex,level){
-  this.r=renderer;this.camera=camera;this.level=level;this.frame=0;this.exposure=1.95;this.fade=1;this.speed=0;this.lamps=[]
+  this.r=renderer;this.camera=camera;this.level=level;this.frame=0;this.exposure=1.95;this.fade=1;this.speed=0;this.lamps=[];this.count=COUNT[level]
   this.quad=new T.Mesh(new T.PlaneGeometry(2,2));this.quad.frustumCulled=false;this.scene=new T.Scene();this.scene.add(this.quad);this.cam=new T.OrthographicCamera(-1,1,1,-1,0,1)
   const shared=this.u={tDepth:{value:null},invProj:{value:new T.Matrix4()},proj:{value:new T.Matrix4()},camWorld:{value:new T.Matrix4()},px:{value:new T.Vector2()},frame:{value:0},rainGrain:{value:tex.grain}}
   const mat=(f,u={})=>new T.ShaderMaterial({glslVersion:T.GLSL3,vertexShader:VERT,fragmentShader:f,uniforms:u,depthTest:false,depthWrite:false,toneMapped:false,blending:T.NoBlending}),v=x=>({value:x})
   this.ao=mat(AO,{...shared,radius:v(1.1),taps:v([6,10,14][level])});this.ssr=mat(SSR,{...shared,tScene:v(null),steps:v([12,18,26][level])})
-  this.compose=mat(COMPOSE,{...shared,tScene:v(null),tAO:v(null),tSSR:v(null),half_:v(new T.Vector2()),useAO:v(1),useSSR:v(level>0?1:0),density:v(.0062),time:v(0),lampPos:v(Array.from({length:LAMPS},()=>new T.Vector4())),lampCol:v(Array.from({length:LAMPS},()=>new T.Vector3())),moonDir:v(new T.Vector3(0,1,0))})
-  this.taa=mat(TAA,{tNow:v(null),tPast:v(null),tDepth:shared.tDepth,invVP:v(new T.Matrix4()),pastVP:v(new T.Matrix4()),px:v(new T.Vector2()),jitter:v(new T.Vector2()),keep:v(0)})
+  this.compose=mat(compose(this.count).replace(level?'@':'float a=0.,w=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 q=','float a=0.,w=0.;for(int i=0;i<5;i++){int x=i==1?1:i==2?-1:0,y=i==3?1:i==4?-1:0;vec2 q='),{...shared,tScene:v(null),tAO:v(null),tSSR:v(null),half_:v(new T.Vector2()),useAO:v(1),useSSR:v(level>0?1:0),density:v(.0062),time:v(0),lampPos:v(Array.from({length:this.count},()=>new T.Vector4())),lampCol:v(Array.from({length:this.count},()=>new T.Vector3())),moonDir:v(new T.Vector3(0,1,0))})
+  this.taa=mat(level?TAA:TAA.replace('for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 u=vUv+vec2(x,y)*px;','for(int i=0;i<5;i++){int x=i==1?1:i==2?-1:0,y=i==3?1:i==4?-1:0;vec2 u=vUv+vec2(x,y)*px;').replace('m/=9.','m/=5.').replace('q/9.','q/5.').replace('sd*1.3','sd*1.55'),{tNow:v(null),tPast:v(null),tDepth:shared.tDepth,invVP:v(new T.Matrix4()),pastVP:v(new T.Matrix4()),px:v(new T.Vector2()),jitter:v(new T.Vector2()),keep:v(0)})
   this.down=mat(DOWN,{t:v(null),px:v(new T.Vector2()),first:v(0)});this.up=mat(UP,{t:v(null),same:v(null),px:v(new T.Vector2()),k:v(1)});this.final=mat(FINAL,{t:v(null),bloom:v(null),px:v(new T.Vector2()),time:v(0),exposure:v(1),fade:v(1),speed:v(0)})
   this.vp=new T.Matrix4()
  }
@@ -93,7 +93,7 @@ export class Post{
   const u=this.u;u.proj.value.copy(c.projectionMatrix);u.invProj.value.copy(c.projectionMatrixInverse);u.camWorld.value.copy(c.matrixWorld);u.frame.value=i
   this.pass(this.ao,this.rtAO)
   const q=this.compose.uniforms;if(q.useSSR.value){this.ssr.uniforms.tScene.value=this.main.texture;this.pass(this.ssr,this.rtSSR)}
-  q.tScene.value=this.main.texture;q.tAO.value=this.rtAO.texture;q.tSSR.value=this.rtSSR.texture;q.time.value=time;for(let k=0;k<LAMPS;k++){const l=this.lamps[k];if(l){q.lampPos.value[k].set(l.x,l.y,l.z,1);q.lampCol.value[k].set(l.r,l.g,l.b)}else q.lampCol.value[k].set(0,0,0)}
+  q.tScene.value=this.main.texture;q.tAO.value=this.rtAO.texture;q.tSSR.value=this.rtSSR.texture;q.time.value=time;for(let k=0;k<this.count;k++){const l=this.lamps[k];if(l){q.lampPos.value[k].set(l.x,l.y,l.z,1);q.lampCol.value[k].set(l.r,l.g,l.b)}else q.lampCol.value[k].set(0,0,0)}
   this.pass(this.compose,this.rtMix)
   const [now,old]=[this.past[i%2],this.past[(i+1)%2]],t=this.taa.uniforms;t.tNow.value=this.rtMix.texture;t.tPast.value=old.texture;t.invVP.value.copy(new T.Matrix4().multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse)).invert();t.pastVP.value.copy(this.vp);t.keep.value=this.fresh?0:1;this.fresh=false;this.pass(this.taa,now);this.vp.copy(clean)
   let src=now.texture,sw=w,sh=h;this.mips.forEach(([m],k)=>{const d=this.down.uniforms;d.t.value=src;d.px.value.set(1/sw,1/sh);d.first.value=k?0:1;this.pass(this.down,m);src=m.texture;sw=m.width;sh=m.height})

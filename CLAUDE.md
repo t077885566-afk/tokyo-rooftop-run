@@ -8,5 +8,6 @@
 - PLATEAU 的出處標示要留在選單與 `ATTRIBUTION.md`。
 - `src/player.js` 不能依賴畫面程式，測試要能在 Node 直接執行。
 - 立面只改 `tools/map/walls.mjs`（規則）或 `tools/blender/walls.py`（模組）。重裁地圖或改路線後要重跑 `walls.mjs`。
-- 設備只改 `tools/map/props.mjs`（擺放）或 `tools/blender/equipment.py`（模型）；重跑順序是 course → roofs → walls → props。
-- 實機基準：iPhone、低畫質、v0.3.0 平均 39 FPS。加東西前先看 `docs/pr3/README.md` 的成本。
+- 設備只改 `tools/map/props.mjs`（擺放）或 `tools/blender/equipment.py`（模型）；重跑順序是 course → roofs → walls → props → light。
+- 實機基準：iPhone、低畫質、v0.3.0 平均 39 FPS，v0.4.0 平均 44.5 FPS，瓶頸在顯示卡。加東西前先看 `docs/pr3/README.md` 的成本。
+- 跑步動作刻意誇張（手腳同時張到最開），不要改回照真人比例。

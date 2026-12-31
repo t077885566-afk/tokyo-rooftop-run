@@ -68,6 +68,7 @@ export function facadeMaterial(size,anisotropy,tex){
  const m=new T.MeshStandardMaterial({roughness:.86,metalness:0,side:T.DoubleSide})
  m.onBeforeCompile=s=>{
   Object.assign(s.uniforms,{facadeColor:{value:textures[0]},facadeRelief:{value:textures[1]},night,scan:{value:tex.concrete_col},scanN:{value:tex.concrete_nor},rainGrain:{value:tex.grain}})
+  if(size>512)s.defines={...s.defines,ROOMS:1}
   s.vertexShader='attribute vec4 _info,_tint;\n'+varying+s.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
    vec3 at=(modelMatrix*vec4(position,1.)).xyz;vInfo=_info;vTint=_tint;vFacade=mvPosition.xyz;vFlat=normalize(mat3(modelMatrix)*normal);vAbove=at.y;
    vec3 along,upward;vec2 cell;
@@ -105,6 +106,13 @@ export function facadeMaterial(size,anisotropy,tex){
    float tone=h1(key+9.1);vec3 warm=vec3(1.,.66,.34),cool=vec3(.82,.93,1.),white=vec3(1.,.85,.64);
    lamp=office>.5?mix(cool,white,step(.66,h1(vec3(vInfo.z,level,7.)))):mix(warm,white,step(.55,tone));lamp=mix(lamp,mix(white,warm,.35),1.-near);
    lamp*=mix(.7,.3+.85*h1(key+4.4),near);float inside=fract(vCell.y);lamp*=mix(1.,.55+.7*smoothstep(.2,.8,inside),near);
+   #ifdef ROOMS
+   if(near>.05&&relief.r>.5&&windowOn>.3&&!roofed&&vCell.y>0.){ // lit rooms have a ceiling lamp, walls and a floor behind the pane
+    vec3 e=normalize(vFacade),fn=normalize(cross(vAlong,vUpward));vec3 d=vec3(dot(e,vAlong),dot(e,vUpward),max(.06,abs(dot(e,fn))));vec2 half2=vec2(1.6,1.5),p2=(fract(vCell)-.5)*2.*half2;
+    float tx=(half2.x-sign(d.x)*p2.x)/(abs(d.x)+1e-4),ty=(half2.y-sign(d.y)*p2.y)/(abs(d.y)+1e-4),tz=3.2/d.z,t=min(min(tx,ty),tz);vec3 h=vec3(p2,0.)+d*t;
+    float shade=t==ty?(d.y>0.?1.05+1.6*smoothstep(.36,.26,length(h.xz-vec2(0.,1.5))):.34):t==tz?.62-.3*step(h.y,-.35+1.2*h1(key+6.)):.8;shade*=1.35/(1.+.16*dot(h-vec3(0.,1.4,1.5),h-vec3(0.,1.4,1.5)));
+    float drawn=step(h1(key+8.),.45);lamp*=mix(1.,mix(shade*1.15,.62+.12*sin(p2.x*30.),drawn),near);}
+   #endif
    // Curtains and blinds by day; ground dirt and soft shade near the street.
    float blind=step(.6,h1(key+2.3))*relief.r*near;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.33,.3)*(.7+.5*tone),blind*.55*step(kind,9.5));
    if(!roofed)diffuseColor.rgb*=(.74+.26*smoothstep(0.,2.6,vCell.y))*(.95+.1*h1(vec3(floor(vCell*.5),vInfo.z)));

@@ -44,6 +44,7 @@ node tools/map/course.mjs && node tools/map/roofs.mjs                           
 node tools/map/road.mjs                                                          # 路緣、側溝、標線與道路範圍圖
 node tools/map/walls.mjs                                                         # 路線旁建築的立面（要在 extract 之後跑）
 node tools/map/props.mjs                                                         # 設備與記號（要在 walls 之後跑）
+node tools/map/light.mjs                                                         # 烘焙燈光（最後跑）
 node tools/signs/build.mjs                                                       # 招牌圖集
 pip install bpy==5.1.2 numpy scipy scikit-image
 python tools/textures/asphalt.py && python tools/textures/marks.py               # 柏油與路面文字
@@ -56,6 +57,7 @@ node tools/pack.mjs                                                             
 | 項目 | 做法 |
 |---|---|
 | PBR | 金屬度／粗糙度流程，混凝土、磚、木、金屬用 CC0 掃描材質 |
+| 燈光 | 191 盞燈預先烘焙成立體光照格，含遮擋與反彈 |
 | IBL | 在每個檢查點即時拍下周圍街景當環境光 |
 | AO | 半解析度螢幕空間遮蔽，跨影格累積 |
 | SSR | 只在濕的地面、屋頂和玻璃上計算（中、高畫質） |
