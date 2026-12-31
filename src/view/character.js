@@ -1,7 +1,7 @@
 // Poses the skinned runner. Every pose is a handful of targets in the figure's own space
 // (y up, z forward, +x its left); limbs follow by two-bone IK, state changes cross-fade.
 import * as T from 'three'
-const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),Q=()=>new T.Quaternion(),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>t*t*(3-2*t)
+const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),UP=new T.Vector3(0,1,0),Q=()=>new T.Quaternion(),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),mix=(a,b,t)=>a+(b-a)*t,ease=t=>t*t*(3-2*t)
 const frame=(d,p)=>{const y=d.clone().normalize(),z=p.clone().addScaledVector(y,-p.dot(y));if(z.lengthSq()<1e-6)z.set(1,0,0).addScaledVector(y,-y.x);z.normalize();return new T.Matrix4().makeBasis(V().crossVectors(y,z),y,z)}
 const between=(d0,p0,d1,p1)=>Q().setFromRotationMatrix(frame(d1,p1).multiply(frame(d0,p0).transpose()))
 const euler=(x,y,z)=>Q().setFromEuler(new T.Euler(x,y,z,'YXZ'))
@@ -14,15 +14,17 @@ export class Character{
   this.phase=0;this.now=this.idle(0);this.from=null;this.blend=1;this.state='';this.smoothY=null;this.yaw=0;this.roll=0
  }
  // numbers only, so poses can be mixed
- pose(o){return {hx:0,hy:.95,hz:0,lean:0,twist:0,roll:0,chest:0,ctwist:0,head:0,lhx:.27,lhy:.93,lhz:.06,rhx:-.27,rhy:.93,rhz:.06,lfx:.1,lfy:.095,lfz:.02,rfx:-.1,rfy:.095,rfz:-.02,lfp:0,rfp:0,pole:-1,out:.35,knee:.12,...o}}
+ pose(o){return {hx:0,hy:.95,hz:0,lean:0,twist:0,roll:0,chest:0,ctwist:0,head:0,lhx:.27,lhy:.93,lhz:.06,rhx:-.27,rhy:.93,rhz:.06,lfx:.1,lfy:.095,lfz:.02,rfx:-.1,rfy:.095,rfz:-.02,lfp:0,rfp:0,pole:-1,out:.35,knee:.12,fk:0,lsw:-.05,lel:.4,lin:.1,rsw:-.05,rel:.4,rin:.1,...o}}
  idle(t){const b=Math.sin(t*1.7)*.006;return this.pose({hy:.935+b,lean:.03,chest:.03+b*2,head:-.02,lhx:.25,lhy:.86+b,lhz:.1,rhx:-.25,rhy:.86+b,rhz:.1,lfx:.13,rfx:-.12,lfz:.08,rfz:-.06})}
  run(p,dt){
   const v=p.speed,k=clamp(v/11,0,1),f=mix(1.05,1.72,k);this.phase=(this.phase+dt*f)%1;const w=this.phase*Math.PI*2,o={},reach=mix(.14,.47,k),up=mix(.10,.44,k),st=mix(.5,.36,k)
   for(const [s,sg,ph] of [['l',1,this.phase],['r',-1,(this.phase+.5)%1]]){
    let z,y,pitch;if(ph<st){const u=ph/st;z=mix(reach*.72,-reach,u);y=.095+Math.max(0,u-.6)*.22*k;pitch=u>.55?(u-.55)*1.7*k:-.12*(1-u*3)*k*(u<.33?1:0)}else{const u=(ph-st)/(1-st),e=ease(u);z=mix(-reach,reach*.95,e);y=.095+Math.sin(Math.min(1,u*1.08)*Math.PI)**.8*up*(1-.35*u)+.03;pitch=mix(.95*k,-.2,Math.min(1,u*1.25))}
    o[s+'fx']=sg*mix(.1,.075,k);o[s+'fy']=y;o[s+'fz']=z;o[s+'fp']=pitch}
-  const a=Math.cos(w);for(const [s,sg,c] of [['l',1,-a],['r',-1,a]]){const e=(c+1)/2;o[s+'hx']=sg*mix(.27,.15,e);o[s+'hy']=mix(1.0,1.27,e)-mix(.06,0,k);o[s+'hz']=mix(-.27*k-.02,.12+.22*k,e)}
-  return this.pose({...o,hy:.915+.028*Math.cos(w*2+.6)*k-.02*k,hx:.012*Math.sin(w),lean:mix(.05,.24,k),twist:-.14*a*k,ctwist:.24*a*k,roll:.03*Math.sin(w)-p.lean*.12*k,chest:mix(.04,.1,k),head:-mix(.05,.24,k),knee:.05,out:.45})
+  // Arms swing from the shoulder with the elbow held bent, a little behind the opposite leg. Angles from
+  // straight down, positive to the front; the elbow closes as the hand comes up and opens as it passes the hip.
+  const a=Math.cos(w),drive=Math.cos(w-.22);for(const [s,c] of [['l',-drive],['r',drive]]){const e=(c+1)/2;o[s+'sw']=mix(-.10,-.24,k)+c*mix(.26,.74,k);o[s+'el']=mix(mix(.55,1.32,k),mix(.75,1.88,k),e)-Math.sin(e*Math.PI)*.12*k;o[s+'in']=mix(.02,.40,e)*mix(.6,1,k)}o.fk=1
+  return this.pose({...o,hy:.915+.028*Math.cos(w*2+.6)*k-.02*k,hx:.012*Math.sin(w),lean:mix(.05,.24,k),twist:-.12*a*k,ctwist:.17*a*k,roll:.03*Math.sin(w)-p.lean*.12*k,chest:mix(.04,.1,k),head:-mix(.05,.24,k),knee:.05,out:.45})
  }
  air(p){const up=clamp(p.vel.y/8,-1,1),t=(1-up)/2,l=this.lead?1:-1,s=l>0?['l','r']:['r','l'],o={};o[s[0]+'fx']=.09*l;o[s[1]+'fx']=-.09*l
   o[s[0]+'fy']=mix(.52,.30,t);o[s[0]+'fz']=mix(.30,.24,t);o[s[1]+'fy']=mix(.16,.26,t);o[s[1]+'fz']=mix(-.42,-.12,t);o[s[1]+'fp']=.7*(1-t);o[s[0]+'fp']=-.1
@@ -52,7 +54,10 @@ export class Character{
   const next=(a,q,c)=>r[c].p.clone().sub(r[a].p).applyQuaternion(q)
   P.hips=V(o.hx,o.hy-.95+r.hips.p.y,o.hz);W.hips=H;P.spine=P.hips.clone().add(next('hips',H,'spine'));W.spine=S;P.chest=P.spine.clone().add(next('spine',S,'chest'));W.chest=C;W.neck=N;W.head=D
   for(const [s,g] of [['L',1],['R',-1]]){
-   const k=s.toLowerCase(),sh=P.chest.clone().add(next('chest',C,'upperarm'+s)),hand=V(o[k+'hx'],o[k+'hy'],o[k+'hz']),ap=V(g*o.out,-.55,o.pole);const [e,hd]=this.ik(sh,hand,len.arm,len.fore,ap)
+   const k=s.toLowerCase(),sh=P.chest.clone().add(next('chest',C,'upperarm'+s)),hand=V(o[k+'hx'],o[k+'hy'],o[k+'hz']),ap=V(g*o.out,-.55,o.pole);let [e,hd]=this.ik(sh,hand,len.arm,len.fore,ap)
+   if(o.fk>0){ // swing given as angles: place elbow and hand directly, then mix with the reaching pose
+    const t=o[k+'sw'],u=t+o[k+'el'],i=o[k+'in'],yaw=o.ctwist*.5,back=clamp(-t,0,1),turn=v=>v.applyAxisAngle(UP,yaw),fe=turn(V(g*(.17+.10*back),-Math.cos(t),Math.sin(t)).normalize()).multiplyScalar(len.arm).add(sh),fh=turn(V(-g*i,-Math.cos(u),Math.sin(u)).normalize()).multiplyScalar(len.fore).add(fe)
+    e=e.lerp(fe,o.fk);hd=hd.lerp(fh,o.fk);ap.lerp(e.clone().sub(sh.clone().add(hd).multiplyScalar(.5)).normalize(),o.fk)}
    W['upperarm'+s]=between(this.dir['upperarm'+s],V(g*.2,0,-1),e.clone().sub(sh),ap);W['forearm'+s]=between(this.dir['forearm'+s],V(g*.2,0,-1),hd.clone().sub(e),ap);W['hand'+s]=W['forearm'+s]
    const hp=P.hips.clone().add(next('hips',H,'thigh'+s)),foot=V(o[k+'fx'],o[k+'fy'],o[k+'fz']),kp=V(g*o.knee,.1,1),[kn,an]=this.ik(hp,foot,len.thigh,len.shin,kp)
    W['thigh'+s]=between(this.dir['thigh'+s],V(0,0,1),kn.clone().sub(hp),kp);W['shin'+s]=between(this.dir['shin'+s],V(0,0,1),an.clone().sub(kn),kp);W['foot'+s]=euler(o[k+'fp'],g*.08,0)

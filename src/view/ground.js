@@ -16,7 +16,7 @@ export {grain}
 const world=s=>{s.uniforms.grain={value:grain()};s.vertexShader='varying vec3 vWorld;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')}
 /** Shared by everything that lies on the street, so rain falls on all of it alike.
  * damp: how dark and slick the surface is; pool: standing water. They are set separately. */
-export const RAIN=`uniform sampler2D roadMap,roadCol,roadNor,roadOrm,roadWear;uniform float dampness,poolLevel;
+export const RAIN=`uniform sampler2D roadMap,roadCol,roadNor,roadOrm,roadWear;uniform float dampness,poolLevel,wetDark;
  vec4 roadField(vec2 p){vec4 f=texture2D(roadMap,p/672.+.5);return vec4((f.rgb-.50196)*12.,f.a);}
  // x damp, y pool, z edge of the pool where the ground is soaked
  vec3 rain(vec2 p,float d){
@@ -26,7 +26,7 @@ export const RAIN=`uniform sampler2D roadMap,roadCol,roadNor,roadOrm,roadWear;un
   float damp=clamp(dampness+(big-.5)*.9+(mid-.5)*.5-.16*rut,.12,.95);return vec3(max(damp,soak),pool,soak);}
  vec3 turn(vec3 n,vec3 tilt){return normalize(n+(viewMatrix*vec4(tilt.x,0.,-tilt.y,0.)).xyz);}
 `
-export const street={dampness:{value:.5},poolLevel:{value:.645}}
+export const street={dampness:{value:.5},poolLevel:{value:.645},wetDark:{value:.56}}
 export const roadUniforms=(s,tex)=>Object.assign(s.uniforms,{roadMap:{value:tex.road},roadCol:{value:tex.asphalt_col},roadNor:{value:tex.asphalt_nor},roadOrm:{value:tex.asphalt_orm},roadWear:{value:tex.asphalt_wear},scan:{value:tex.concrete_col},scanN:{value:tex.concrete_nor}},street)
 const HEAD='uniform sampler2D scan,scanN;uniform float night;varying vec3 vWorld;\n'
 /** Asphalt as seen from standing height: two overlapping tilings, polished wheel tracks, cracks, stains. */
@@ -55,7 +55,7 @@ export function groundMaterial(night,tex){
    vec3 pn=vec3((step(bf.x,.5)*2.-1.)*-smoothstep(.02,.004,jd.x),(step(bf.y,.5)*2.-1.)*smoothstep(.02,.004,jd.y),0.)*.5+cn*.35+vec3((gh(bi+3.)-.5)*.07,(gh(bi+11.)-.5)*.07,0.);
    vec3 col=mix(lot,grass,green);col=mix(col,pave,walk);tilt=mix(tilt,pn*fine,walk);groundRough=mix(groundRough,.82,walk);col=mix(col,tar,road);tilt=mix(tilt,nr*.95,road);groundRough=mix(groundRough,rr,road);tilt*=1.-green;
    pool=r.y*(1.-green)*mix(1.,.55,walk);float damp=r.x*(1.-green*.8);
-   col*=mix(1.,.56,damp);col=mix(col,col*vec3(.78,.82,.86),pool);groundRough=mix(groundRough,groundRough*.66,damp);groundRough=mix(groundRough,.42,r.z*(1.-pool)*(1.-green));groundRough=mix(groundRough,.045,pool);wet=max(pool*.97,damp*.17*(1.-green)+r.z*.12*(1.-green));diffuseColor.rgb=col;`)
+   col*=mix(1.,wetDark,damp);col=mix(col,col*vec3(.78,.82,.86),pool);groundRough=mix(groundRough,groundRough*.66,damp);groundRough=mix(groundRough,.42,r.z*(1.-pool)*(1.-green));groundRough=mix(groundRough,.045,pool);wet=max(pool*.97,damp*.17*(1.-green)+r.z*.12*(1.-green));diffuseColor.rgb=col;`)
    .replace('#include <roughnessmap_fragment>','float roughnessFactor=groundRough;')
    .replace('#include <normal_fragment_maps>','normal=turn(normal,tilt*(1.-pool));')
    .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.74,.44)*lampLight*night*.35;').replace('#include <opaque_fragment>','#include <opaque_fragment>\n gl_FragColor.a=1.-wet;')
@@ -71,11 +71,13 @@ export function roadPart(name,night,tex){
   Patch:'c=asphalt(p+3.1,9.,.62,t,ro,near);',PatchOld:'c=asphalt(p+5.7,9.,1.45,t,ro,near);',Seal:'c=vec3(.022)*(.8+.5*gn(p*6.));ro=.5;t=vec3(0.);',
   Gutter:'float j=abs(fract(vUv.x/.6)-.5)*.6;c=vec3(.235,.23,.215)*(.35+.75*texture2D(scan,vUv*.8).g+.35*texture2D(scan,p*.11).g)*(.82+.3*gh(vec2(floor(vUv.x/.6),3.)));c*=1.-.7*smoothstep(.294,.298,j)*near;c*=mix(1.,.62,smoothstep(.55,.75,gn(p*.8))*.8);t=(texture2D(scanN,vUv*.8).xyz*2.-1.)*.6*near;ro=.8;',
   Kerb:'float j=abs(fract(vUv.x/.6)-.5)*.6;c=vec3(.33,.325,.305)*(.4+.75*texture2D(scan,vUv*.9).g+.3*texture2D(scan,p*.13).g)*(.84+.28*gh(vec2(floor(vUv.x/.6),5.)));c*=1.-.72*smoothstep(.294,.298,j)*near;c*=mix(1.,.5,smoothstep(.62,.8,gn(p*1.7)));t=(texture2D(scanN,vUv*.9).xyz*2.-1.)*.6*near;ro=.78;',
+  Base:'float s2=texture2D(scan,vUv*.07+.4).g;c=vec3(.40,.393,.375)*(.4+.7*texture2D(scan,vUv*.45).g+.4*s2);c*=mix(.62,1.,smoothstep(.0,.22,vUv.y+.05*gn(vUv*vec2(3.,1.))));c*=1.-.25*smoothstep(.5,.75,texture2D(grain,vec2(vUv.x*.03,vUv.y*.004)).r);t=vec3(0.);ro=.88;',
+  Apron:'float j=abs(fract(vUv.x/1.8)-.5)*1.8;c=vec3(.25,.245,.232)*(.4+.75*texture2D(scan,p*.5).g+.35*texture2D(scan,p*.1).g);c*=1.-.5*smoothstep(.894,.898,j)*near;t=(texture2D(scanN,p*.9).xyz*2.-1.)*.5*near;ro=.86;',
   Iron:'c=mix(vec3(.10,.098,.094),vec3(.13,.075,.045),smoothstep(.5,.75,gn(p*4.))*.7);t=vec3(0.);ro=.52;me=.72;',IronB:'c=mix(vec3(.42,.27,.03),vec3(.1,.07,.05),smoothstep(.45,.7,gn(p*5.)));t=vec3(0.);ro=.6;me=.3;',
   Tactile:'c=vec3(.52,.36,.045)*(.62+.6*texture2D(scan,p*.8).g);t=vec3(0.);ro=.7;'}[name]
  m.onBeforeCompile=s=>{world(s);s.uniforms.night=night;roadUniforms(s,tex);s.uniforms.marks={value:tex.marks}
   s.fragmentShader='uniform sampler2D marks;\n'+HEAD+NOISE+RAIN+ASPHALT+'float pool,wet,ro,me=0.;vec3 t;\n'+s.fragmentShader.replace('#include <map_fragment>',`vec2 p=vWorld.xz;float px=max(length(dFdx(p)),length(dFdy(p))),near=1.-smoothstep(.02,.16,px);vec3 c;{${body}}
-   float d=roadField(p).r;vec3 r=rain(p,max(d,0.));pool=r.y*${/Kerb|Tactile/.test(name)?'0.':name==='Gutter'?'.8':'1.'};c*=mix(1.,.62,r.x);ro=mix(ro*mix(1.,.68,r.x),.05,pool);me*=1.-pool;wet=max(pool*.97,r.x*.17);diffuseColor.rgb=c;`)
+   float d=roadField(p).r;vec3 r=rain(p,max(d,0.));pool=r.y*${/Kerb|Tactile|Base|Apron/.test(name)?'0.':name==='Gutter'?'.8':'1.'};c*=mix(1.,min(1.,wetDark*1.1),r.x);ro=mix(ro*mix(1.,.68,r.x),.05,pool);me*=1.-pool;wet=max(pool*.97,r.x*.17);diffuseColor.rgb=c;`)
    .replace('#include <roughnessmap_fragment>','float roughnessFactor=ro;').replace('#include <metalnessmap_fragment>','float metalnessFactor=me;')
    .replace('#include <normal_fragment_maps>','normal=turn(normal,t*(1.-pool));').replace('#include <opaque_fragment>','#include <opaque_fragment>\n gl_FragColor.a=1.-wet;')}
  m.customProgramCacheKey=()=>'road-'+name;return m

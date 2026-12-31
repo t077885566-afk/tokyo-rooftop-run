@@ -2,7 +2,7 @@
 // usage: node tools/map/extract.mjs <tokyo-night-racing>/public/assets/c1 public/assets
 import fs from 'node:fs';import path from 'node:path'
 import {NodeIO,Document} from '@gltf-transform/core';import {ALL_EXTENSIONS,EXTMeshoptCompression} from '@gltf-transform/extensions'
-import {quantize,reorder,weld} from '@gltf-transform/functions';import {MeshoptDecoder,MeshoptEncoder} from 'meshoptimizer';import sharp from 'sharp'
+import {quantize,reorder,weld} from '@gltf-transform/functions';import {MeshoptDecoder,MeshoptEncoder} from 'meshoptimizer';import sharp from 'sharp';import * as T from 'three';import {World} from '../../src/world.js'
 const [src,out]=process.argv.slice(2)
 /** Each zone has its own road map (distances to carriageway, footway, greenery) with a plain planar uv. */
 async function control(M,p){
@@ -33,6 +33,27 @@ for(const f of fs.readdirSync(src).filter(f=>/^zone_.*glb$/.test(f))){
    add('far',p,M,v=>{const r=rad(v);return r>=NEAR&&r<FAR&&top(v)>(r<520?17:31)})
   }else if(/^(Ground|Paint)_/.test(name)){const k=name.split('_')[0].toLowerCase();add(k,p,M,v=>rad(v)<NEAR+30);if(k==='ground')fields.push(await control(M,p))}
  }}
+// PLATEAU models stand level on the lowest corner of their plot. On a slope the uphill side is then buried
+// and its doors are cut off. The storeys are moved up to just above the highest ground at the walls; what is
+// below becomes a concrete base. Outline, position and total height of the buildings stay as surveyed.
+{
+ const gd=groups.get('ground').d[0],gg=new T.BufferGeometry();gg.setAttribute('position',new T.BufferAttribute(new Float32Array(gd),3));gg.setIndex([...Array(gd.length/3).keys()]);const land=new World([gg]),ground=(x,z)=>land.down(x,90,z,140)?.point.y
+ const {d}=groups.get('near'),n=d[0].length/3,ids=new Map(),par=[],who=new Int32Array(n),find=i=>{while(par[i]!==i)i=par[i]=par[par[i]];return i}
+ for(let i=0;i<n;i++){const k=[0,1,2].map(j=>Math.round(d[0][i*3+j]*20)).join()+'/'+d[3][i*4+2]+'/'+d[4].slice(i*4,i*4+3).join();let j=ids.get(k);if(j===undefined){j=par.length;par.push(j);ids.set(k,j)}who[i]=j}
+ for(let i=0;i<n;i+=3){const a=find(who[i]);par[find(who[i+1])]=a;par[find(who[i+2])]=a}
+ const B=new Map();for(let i=0;i<n;i++){const r=find(who[i]);if(!B.has(r))B.set(r,{lo:1e9,hi:-1e9,v:[]});const b=B.get(r),y=d[0][i*3+1];b.lo=Math.min(b.lo,y);b.hi=Math.max(b.hi,y);b.v.push(i)}
+ const edges=[];let moved=0,most=0
+ for(const b of B.values()){if(b.hi-b.lo<2.4)continue;const foot=b.v.filter(i=>d[0][i*3+1]<b.lo+.05&&d[3][i*4+1]<254.5),h=[]
+  for(const i of foot){const y=ground(d[0][i*3],d[0][i*3+2]);if(y!==undefined)h.push(y)}
+  if(!h.length)continue;const top=Math.max(...h),floor=Math.max(b.lo+.12,Math.min(top+.14,b.lo+1.7,b.hi-2.2)),stretch=(b.hi-b.lo)/(b.hi-floor);let K=0
+  for(const i of b.v)if(d[3][i*4+1]<254.5&&d[0][i*3+1]>b.hi-.6)K=Math.max(K,d[2][i*2+1]/(d[0][i*3+1]-b.lo));if(!K)continue
+  for(const i of b.v)if(d[3][i*4+1]<254.5&&Math.abs(d[2][i*2+1]-(d[0][i*3+1]-b.lo)*K)*128<.3)d[2][i*2+1]=(d[0][i*3+1]-floor)*K*stretch
+  moved++;most=Math.max(most,floor-b.lo)
+  for(let t=0;t<b.v.length;t+=3){const q=b.v.slice(t,t+3);if(d[3][q[0]*4+1]>254.5)continue;const f=q.filter(i=>d[0][i*3+1]<b.lo+.05);if(f.length!==2)continue;const P=f.map(i=>[d[0][i*3],d[0][i*3+2]]);if(Math.hypot(P[0][0]+4,P[0][1]+14)>95)continue;const l=Math.hypot(P[1][0]-P[0][0],P[1][1]-P[0][1]);if(l<.25)continue
+   const m=Math.max(1,Math.round(l/2.2)),ys=Array.from({length:m+1},(_,i)=>{const s=i/m;return ground(P[0][0]+(P[1][0]-P[0][0])*s,P[0][1]+(P[1][1]-P[0][1])*s)});if(ys.some(y=>y===undefined))continue;const r=v=>Math.round(v*1000)/1000;edges.push({a:P[0].map(r),b:P[1].map(r),n:[r(d[1][f[0]*3]),r(d[1][f[0]*3+2])],floor:r(floor),y:ys.map(r)})}
+ }
+ fs.writeFileSync('src/foundations.json',JSON.stringify(edges));console.log('ground floors lifted',moved,'most',most.toFixed(2),'m; base edges',edges.length)
+}
 const doc=new Document(),buf=doc.createBuffer(),scene=doc.createScene()
 for(const [key,g] of groups){
  if(key==='ground'){g.d[2]=[];g.d.forEach((_,k)=>k>1&&(g.d[k]=[]))}

@@ -51,5 +51,9 @@ const patch=(x,z,w,l,yaw,tone)=>{const n=Math.max(1,Math.round(l/1.2)),pts=[];fo
 const slope=z=>Math.atan2(C(z+2)-C(z-2),4);patch(C(-49)+2.0,-49,.8,17,slope(-49),.72);patch(C(-72)-.6,-72,1.1,7.5,slope(-72),1.25);patch(C(-33.5)+2.1,-33.5,2.2,3.4,slope(-33),.66);patch(C(-61)+.6,-61,4.2,.75,slope(-61),.8);patch(C(-41)+1.45,-39.5,1.35,1.4,slope(-40),.62);patch(C(-86)-.5,-86,1.9,5,slope(-86),.7);patch(-25,-14.0,1.0,9,Math.PI/2-.08,.75);patch(-29,8.4,1.1,8,Math.PI/2-.07,1.2)
 // Which side of each gutter the carriageway lies on (+1: to the left when walking along it).
 out.gutters=out.gutters.map(pts=>{let v=0;for(let i=1;i<pts.length;i++){const [a,,b]=pts[i-1],[c,,d]=pts[i],l=Math.hypot(c-a,d-b)||1,nx=(d-b)/l,nz=-(c-a)/l,x=(a+c)/2,z=(b+d)/2;v+=val(x+nx*.6,z+nz*.6,0)-val(x-nx*.6,z-nz*.6,0)}return {side:v>0?1:-1,pts}})
-fs.writeFileSync('src/road.json',JSON.stringify(out));const len=g=>g.reduce((s,p,i)=>i?s+Math.hypot(p[0]-g[i-1][0],p[2]-g[i-1][2]):0,0)
+fs.writeFileSync('src/road.json',JSON.stringify(out));// The paved strip along a wall is left out where it would lie on the carriageway, the footway or a neighbour.
+const homes=new World((await meshes('public/assets/district.glb')).near),F=JSON.parse(fs.readFileSync('src/foundations.json'));let strips=0
+for(const e of F){const L=Math.hypot(e.b[0]-e.a[0],e.b[1]-e.a[1]);delete e.strip;let ok=L>.8;for(const t of [.05,.5,.95]){const x=e.a[0]+(e.b[0]-e.a[0])*t+e.n[0]*.5,z=e.a[1]+(e.b[1]-e.a[1])*t+e.n[1]*.5;if(val(x,z,0)>-.05||x>26&&x<34&&z>-80&&z<-12||homes.down(x,90,z,120))ok=false}if(ok){e.strip=1;strips++}}
+fs.writeFileSync('src/foundations.json',JSON.stringify(F));console.log('wall bases',F.length,'with paved strip',strips)
+const len=g=>g.reduce((s,p,i)=>i?s+Math.hypot(p[0]-g[i-1][0],p[2]-g[i-1][2]):0,0)
 console.log('carriageway',lane[0].toFixed(1),'m; kerb runs',runs.map(r=>r.map(v=>v.toFixed(1)).join('..')).join(' '),'; gutters',out.gutters.length,out.gutters.reduce((s,g)=>s+len(g.pts),0).toFixed(0),'m; covers',out.covers.length,'drains',out.drains.length)

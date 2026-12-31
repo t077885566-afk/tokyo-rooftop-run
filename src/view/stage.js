@@ -3,7 +3,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js'
 import {facadeMaterial,plantMaterial,plant} from './facade.js'
-import {groundMaterial,roadPart,paintMaterial,treeMaterial,treeGeometry,grain} from './ground.js'
+import {groundMaterial,roadPart,street as surface,paintMaterial,treeMaterial,treeGeometry,grain} from './ground.js'
 import {readBoxes,clearPlant} from '../world.js'
 const MOON=new T.Vector3(-.46,.62,-.5).normalize()
 const SKY=`varying vec3 vDir;uniform sampler2D rainGrain;uniform vec3 moonDir;uniform float time;
@@ -20,13 +20,14 @@ const M={
  Black:['concrete',0x17181a,1,{roughness:.5}],Rubber:['concrete',0x141516,2,{roughness:.85}],Clay:['clay',0xc98a62,2,{roughness:.8}],Tile:['tile',0x8a867e,1,{roughness:.35,wet:.5}],Brick:['brick',0xd0b8a8,.6,{roughness:.85}],RoofTile:['concrete',0x3c4247,1.2,{roughness:.4,metalness:.1}],
  HoldA:['concrete',0xe2402a,3,{roughness:.62}],HoldB:['concrete',0x22a3c9,3,{roughness:.62}],HoldC:['concrete',0xf6b21a,3,{roughness:.62}],Leaf:[null,0x2c4a22,1,{roughness:.55,side:T.DoubleSide}],Bottle:[null,0x3a1c08,1,{roughness:.08}],Cable:[null,0x0c0d0e,1,{roughness:.6}],
  Sheet:['fabric',0xe9e6dd,3,{roughness:.9,side:T.DoubleSide}],SheetB:['fabric',0x5c7fa6,3,{roughness:.9,side:T.DoubleSide}],SheetC:['fabric',0xc98a8a,3,{roughness:.9,side:T.DoubleSide}],Cell:[null,0x070d1c,1,{roughness:.08,metalness:.5}],
- Jacket:['fabric',0x4a5866,9,{roughness:.62}],Trousers:['fabric',0x77705f,9,{roughness:.86}],Pack:['fabric',0x9a4a1e,14,{roughness:.6}],Strap:['fabric',0x151617,20,{roughness:.7}],Glove:['fabric',0x1a1b1d,20,{roughness:.6}],Mask:['fabric',0x17191c,16,{roughness:.8}],Skin:[null,0xb07a5c,1,{roughness:.55}],Shoe:['fabric',0xd8d5cc,16,{roughness:.6}],Sole:[null,0xf0560c,1,{roughness:.6}]
+ Jacket:['fabric',0x566673,5,{roughness:1,matte:1}],Trousers:['fabric',0x857d6a,5,{roughness:1,matte:1}],Pack:['fabric',0x9a4a1e,7,{roughness:.95,matte:1}],Strap:['fabric',0x1c1e20,12,{roughness:.95,matte:1}],Glove:['fabric',0x222427,12,{roughness:.95,matte:1}],Mask:['fabric',0x1c1f23,12,{roughness:1,matte:1}],Skin:[null,0xb07a5c,1,{roughness:.55}],Shoe:['fabric',0xd8d5cc,16,{roughness:.6}],Sole:[null,0xf0560c,1,{roughness:.6}]
 }
 export class Stage{
  constructor(renderer,level){
   this.r=renderer;this.level=level;this.scene=new T.Scene();this.mats=new Map();this.time={value:0}
   this.sun=new T.DirectionalLight(0xa4bcff,1.35);this.sun.castShadow=true;const n=[1024,2048,3072][level];this.sun.shadow.mapSize.set(n,n);const c=this.sun.shadow.camera;Object.assign(c,{left:-34,right:34,top:34,bottom:-34,near:1,far:170});this.sun.shadow.bias=-.0004;this.sun.shadow.normalBias=.03;this.sun.shadow.radius=2.5
-  this.scene.add(this.sun,this.sun.target,new T.HemisphereLight(0x27344f,0x2a1c14,.6));this.scene.environmentIntensity=1.45;this.moon=MOON
+  this.scene.add(this.sun,this.sun.target,new T.HemisphereLight(0x5d6d92,0x43352c,[2.3,1.25,1.25][level]));this.scene.environmentIntensity=1.45;if(!level)surface.wetDark.value=.95; // without reflections a dark wet street would just be black
+  this.moon=MOON
   this.pool=Array.from({length:[4,8,10][level]},()=>{const l=new T.PointLight(0xffffff,0,14,1.9);this.scene.add(l);return {l,src:null,k:0}})
  }
  async load(base,course,street,roofs,progress){
@@ -53,24 +54,26 @@ export class Stage{
  get shared(){return [...Object.values(this.tex),...this.facade.textures]}
  material(name){
   name=name.split('.')[0];if(this.mats.has(name))return this.mats.get(name);const t=this.tex;let m
-  if(/^(Road(Paint|Mark)|Patch(Old)?|Seal|Gutter|Kerb|Iron|IronB|Tactile)$/.test(name))m=roadPart(name,this.night,t)
+  if(/^(Road(Paint|Mark)|Patch(Old)?|Seal|Gutter|Kerb|Base|Apron|Iron|IronB|Tactile)$/.test(name))m=roadPart(name,this.night,t)
   else if(/^Lamp/.test(name))m=new T.MeshBasicMaterial({color:new T.Color(...{LampWarm:[7,3.9,1.7],LampCool:[6,7,7.6],LampStreet:[17,12.5,7.5],LampRed:[14,.9,.4]}[name])})
   else if(name==='Sign')m=new T.MeshStandardMaterial({color:0x222222,map:t.signs,emissive:0xffffff,emissiveMap:t.signs,emissiveIntensity:1.75,roughness:.35})
   else if(name==='SignSoft')m=new T.MeshStandardMaterial({map:t.signs,emissive:0xffffff,emissiveMap:t.signs,emissiveIntensity:.16,roughness:.6})
   else if(name==='Cloth')m=new T.MeshStandardMaterial({map:t.signs,emissive:0xffb070,emissiveMap:t.signs,emissiveIntensity:.3,roughness:.9,side:T.DoubleSide,normalMap:t.fabric_nor,normalScale:new T.Vector2(.4,.4)})
   else if(name==='Glass')m=new T.MeshStandardMaterial({color:0x9fb4b8,transparent:true,opacity:.16,roughness:.04,metalness:.2,depthWrite:false,side:T.DoubleSide,envMapIntensity:1.6})
-  else if(name==='Reflect')m=new T.MeshStandardMaterial({color:0xf0f2ee,emissive:0xbfd0d8,emissiveIntensity:.42,roughness:.3,metalness:.2})
+  else if(name==='Reflect')m=new T.MeshStandardMaterial({color:0xf0f2ee,emissive:0xbfd0d8,emissiveIntensity:.22,roughness:.5,metalness:0})
   else if(name==='Hazard'){m=new T.MeshStandardMaterial({color:0xffffff,roughness:.5});m.onBeforeCompile=s=>{s.vertexShader='varying vec3 vP;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\nvP=(modelMatrix*vec4(transformed,1.)).xyz;');s.fragmentShader='varying vec3 vP;\n'+s.fragmentShader.replace('#include <map_fragment>','float q=(vP.x+vP.y+vP.z)*5.;float w=fwidth(q);float k=smoothstep(.5-w,.5+w,abs(fract(q)-.5)*2.);diffuseColor.rgb=mix(vec3(.95,.62,.02),vec3(.018),k);')}}
   else{
-   const [set,color,tile,o]=M[name]??['concrete',0x888888,1,{}],{wet=0,...rest}=o;m=new T.MeshStandardMaterial({color,...rest})
+   const [set,color,tile,o]=M[name]??['concrete',0x888888,1,{}],{wet=0,matte=0,...rest}=o;m=matte?new T.MeshPhysicalMaterial({color,...rest,specularIntensity:.3}):new T.MeshStandardMaterial({color,...rest})
    if(set){const rep=x=>{if(!x)return null;const k=x.uuid+tile;this.reps??=new Map();if(!this.reps.has(k)){const c=x.clone();c.repeat.set(tile,tile);c.needsUpdate=true;this.reps.set(k,c)}return this.reps.get(k)}
-    m.normalMap=rep(t[set+'_nor']);m.normalScale.setScalar(set==='fabric'?.55:.8);if(t[set+'_col']&&set!=='metal'){m.map=rep(t[set+'_col']);if(set==='concrete')this.neutral(m)}if(t[set+'_orm'])m.roughnessMap=rep(t[set+'_orm']);if(m.roughnessMap)m.roughness=Math.min(1,m.roughness*1.25)}
+    m.normalMap=rep(t[set+'_nor']);m.normalScale.setScalar(set==='fabric'?1.1:.8);if(matte)this.cloth(m);if(t[set+'_col']&&set!=='metal'){m.map=rep(t[set+'_col']);if(set==='concrete')this.neutral(m)}if(t[set+'_orm'])m.roughnessMap=rep(t[set+'_orm']);if(m.roughnessMap)m.roughness=Math.min(1,m.roughness*1.25)}
    if(wet)this.masked(m,wet)
   }
   m.name=name;this.mats.set(name,m);return m
  }
  /** The concrete scan used as wear on painted parts: brightness only, centred on one. */
  neutral(m){const old=m.onBeforeCompile;m.onBeforeCompile=(s,r)=>{old?.call(m,s,r);s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>','float wear=texture2D(map,vMapUv).g;diffuseColor.rgb*=clamp(mix(1.,wear*2.35,.62),.3,1.35);')};m.customProgramCacheKey=()=>'neutral'+(m.userData.wet??'')}
+ /** Weave and wear in the colour itself, so cloth does not read as a smooth shell. */
+ cloth(m){m.onBeforeCompile=s=>{s.uniforms.grain={value:this.tex.grain};s.fragmentShader='uniform sampler2D grain;\n'+s.fragmentShader.replace('#include <map_fragment>','vec2 cu=vNormalMapUv;diffuseColor.rgb*=.62+.5*texture2D(grain,cu*.11).r+.36*texture2D(grain,cu*.9).r;')};m.customProgramCacheKey=()=>'cloth'}
  masked(m,w){const old=m.onBeforeCompile;m.userData.wet=w;m.onBeforeCompile=(s,r)=>{old?.call(m,s,r);s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>','#include <opaque_fragment>\ngl_FragColor.a=1.-'+w.toFixed(2)+';')};const k=m.customProgramCacheKey;m.customProgramCacheKey=()=>'wet'+w+(k?.call(m)??'')}
  /** Site lamps that make the way over the roofs readable. */
  workLights(c){const L=[],add=(x,y,z,color,power,r=9,air=false)=>L.push({pos:[x,y,z],color,power,r,air}),W=[1,.74,.45],C=[.75,.9,1];for(const k of c.climbs){const o=k.type==='wall'?1.6:1.1;add(k.base[0]+k.n[0]*o,k.base[1]+1.8,k.base[2]+k.n[1]*o,W,6);if(k.height>5)add(k.base[0]+k.n[0]*o,k.base[1]+k.height-.6,k.base[2]+k.n[1]*o,W,6)}

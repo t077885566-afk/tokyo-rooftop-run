@@ -35,7 +35,8 @@ body = su(cap((0, .012, 1.30), (0, .012, 1.40), .155, .15, .74, X), cap((0, .008
 body = su(body, cap((.06, .012, 1.425), sh, .075, .075, .95), .07); arm = su(cap(sh, el, .073, .058), cap(el, wr, .06, .047), .03); jacket = su(body, arm, .035)
 hem = rbox((0, .008, .925), (.182, .142, .045), .044); hem = su(hem, cap((0, .008, .95), (0, .01, 1.1), .165, .15, .8, X), .03); jacket = su(jacket, hem, .03); jacket = su(jacket, cap(wr-(wr-el)*.10, wr, .05, .049), .008)
 hood = np.maximum(ell((0, .012, 1.655), (.122, .142, .158)), -ell((0, -.115, 1.632), (.082, .115, .108))); hood = np.maximum(hood, -ell((0, -.012, 1.64), (.1, .112, .13))); hood = su(hood, np.maximum(ell((0, .03, 1.485), (.135, .125, .075)), -ell((0, -.02, 1.56), (.075, .07, .1))), .05)
-jacket = su(jacket, hood, .035); jacket = folds(jacket, [(el, .06), (sh-np.array([.02, 0, .09]), .06), ((.06, .0, 1.02), .11), (wr, .05), ((0, .1, 1.53), .06)], .0085)
+jacket = su(jacket, hood, .035); jacket = folds(jacket, [(el, .06), (sh-np.array([.02, 0, .09]), .06), ((.06, .0, 1.02), .11), (wr, .05), ((0, .1, 1.53), .07), ((.05, .07, 1.70), .10), ((.07, -.03, 1.60), .06)], .0105)
+ridge = np.abs(X)-.0035; jacket = np.where((ridge < 0) & (Z > 1.57) & (Y > -.09), jacket-.0045, jacket)  # hood seam
 zipf = np.maximum(np.abs(X)-.006, np.abs(Z-1.22)-.27); jacket = np.where((Y < -.05) & (zipf < 0), jacket+.004, jacket)
 # trousers
 leg = su(cap(hp+np.array([0, .004, .0]), kn, .094, .072), cap(kn, an+np.array([0, .0, .055]), .073, .058), .04); pel = cap((0, .01, .95), (0, .01, .99), .135, .13, .82, X); trousers = su(leg, pel, .05)
