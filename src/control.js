@@ -3,7 +3,7 @@
 //   desired heading  intent().move    stick direction seen from the camera
 //   velocity         Player.vel       turns towards the desired heading as fast as the speed allows
 //   character yaw    Player.yaw       follows the velocity
-export const DEFAULTS={h:.0032,v:.0026,auto:false},LIMITS={h:[.0012,.0064],v:[.001,.0052]}
+export const DEFAULTS={h:.0032,v:.0026,auto:false,assist:true},LIMITS={h:[.0012,.0064],v:[.001,.0052]}
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 /** Camera direction. Finger travel is paid out over a few hundredths of a second; the total angle does not depend on the frame rate. */
 export class Look{
