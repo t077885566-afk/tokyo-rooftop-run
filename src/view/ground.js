@@ -14,36 +14,71 @@ function grain(){
 }
 export {grain}
 const world=s=>{s.uniforms.grain={value:grain()};s.vertexShader='varying vec3 vWorld;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n vWorld=(modelMatrix*vec4(transformed,1.)).xyz;')}
-export function groundMaterial(map,night,tex){
- map.colorSpace=T.NoColorSpace;map.generateMipmaps=true;map.minFilter=T.LinearMipmapLinearFilter;map.anisotropy=4;map.needsUpdate=true
- const m=new T.MeshStandardMaterial({map,roughness:.95,metalness:0,side:T.DoubleSide})
- m.onBeforeCompile=s=>{world(s);s.uniforms.night=night;s.uniforms.scan={value:tex.concrete_col};s.uniforms.scanN={value:tex.concrete_nor}
-  s.fragmentShader='uniform sampler2D scan,scanN;uniform float night;varying vec3 vWorld;\n'+NOISE+'float bump,lampLight,pool,wet;vec3 grit;\n'+s.fragmentShader.replace('#include <map_fragment>',`
-   vec4 field=texture2D(map,vMapUv);vec3 dist=(field.rgb-.50196)*12.;lampLight=(1.-field.a)*1.2;
-   vec2 p=vWorld.xz;float px=max(length(dFdx(p)),length(dFdy(p))),fine=1.-smoothstep(.04,.35,px),mid=1.-smoothstep(.3,2.5,px),aa=max(px*.6,.02);
-   float n1=gn(p*.35),n2=gn(p*2.3),n3=gn(p*23.);
-   float road=smoothstep(-aa,aa,dist.r),walk=smoothstep(-aa,aa,dist.g)*(1.-road),green=smoothstep(-aa-.15,aa+.15,dist.b+(n2-.5)*.5)*(1.-road)*(1.-walk);
-   // Lots and yards: concrete, older asphalt, gravel in large patches.
-   vec3 col=mix(vec3(.205,.2,.19),vec3(.13,.13,.132),smoothstep(.42,.62,gn(p*.045)))*(.86+.28*mix(.5,n2,mid));
-   vec2 slab=abs(fract(p/3.)-.5);col*=1.-.16*fine*smoothstep(.485,.497,max(slab.x,slab.y));
-   vec3 grass=mix(vec3(.052,.082,.026),vec3(.105,.12,.045),n1)*(.7+.6*mix(.5,gn(p*5.),mid));grass=mix(grass,vec3(.13,.1,.066),smoothstep(.62,.82,gn(p*.13+7.))*.8);col=mix(col,grass,green);
-   // Footway: 30 cm paving, tactile strip, darker joint at the kerb.
-   vec2 tile=p/.3;tile.x+=floor(tile.y)*.5;vec2 joint=abs(fract(tile)-.5);vec3 pave=mix(vec3(.3,.285,.262),vec3(.24,.225,.215),step(.5,gn(p*.02+3.)))*(.9+.2*mix(.5,gh(floor(tile)),fine));pave*=1.-.3*fine*smoothstep(.45,.49,max(joint.x,joint.y));
-   float strip=smoothstep(aa,-aa,abs(dist.g-1.25)-.15)*step(1.9,dist.g+.65);col=mix(col,pave,walk);
-   // Carriageway: aggregate, wheel wear, patches, gutter.
-   vec3 tar=vec3(.062,.063,.066)*(.82+.36*n1)*(.9+.2*mix(.5,n3,fine));tar=mix(tar,vec3(.043),smoothstep(.72,.76,gn(p*.11+19.))*.6);
-   float gutter=smoothstep(.45+aa,.45-aa,dist.r);tar=mix(tar,vec3(.19,.187,.18),gutter*.8);
-   col=mix(col,tar,road);
-   float kerb=smoothstep(.17+aa,.17-aa,abs(dist.r+.1))*step(-.6,dist.g)*(1.-smoothstep(1.,3.,px));col=mix(col,vec3(.36,.355,.335),kerb);
-   bump=(n3*fine*.5+n2*mid)*(green>.5?1.:.35);
-   float s1=texture2D(scan,p*.42).g,s2=texture2D(scan,p*.09+.3).g;col*=clamp((s1*.9+s2*.9)*1.15,.4,1.6);grit=texture2D(scanN,p*.9).xyz*2.-1.;
-   // Rain: hollows and wheel tracks hold water, everything else is damp.
-   float low=gn(p*.21)*.55+gn(p*.9)*.3+(1.-s2)*.3;pool=smoothstep(.60,.70,low+road*.03)*(1.-green)*(1.-kerb);wet=(1.-green)*mix(.34,1.,pool);col*=mix(1.,mix(.82,.5,pool),1.-green);diffuseColor.rgb=col;`)
-   .replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(mix(.95,.42-.1*road,1.-green),.035,pool);')
-   .replace('#include <normal_fragment_maps>','{vec3 a=dFdx(-vViewPosition),b=dFdy(-vViewPosition),r1=cross(b,normal),r2=cross(normal,a);float det=dot(a,r1);vec3 g=sign(det)*(dFdx(bump)*r1+dFdy(bump)*r2);normal=normalize(abs(det)*normal-g*.05*(1.-pool));normal=normalize(normal+(viewMatrix*vec4(grit.x,0.,grit.y,0.)).xyz*.5*(1.-pool)*fine);}')
+/** Shared by everything that lies on the street, so rain falls on all of it alike.
+ * damp: how dark and slick the surface is; pool: standing water. They are set separately. */
+export const RAIN=`uniform sampler2D roadMap,roadCol,roadNor,roadOrm,roadWear;uniform float dampness,poolLevel;
+ vec4 roadField(vec2 p){vec4 f=texture2D(roadMap,p/672.+.5);return vec4((f.rgb-.50196)*12.,f.a);}
+ // x damp, y pool, z edge of the pool where the ground is soaked
+ vec3 rain(vec2 p,float d){
+  float low=texture2D(roadWear,p*.125).b*.55+texture2D(roadWear,p.yx*.037+.31).b*.45,big=texture2D(grain,p*.0043).r,mid=texture2D(grain,p*.021).r;
+  float rut=exp(-pow((d-1.35)/.34,2.))+exp(-pow((d-2.95)/.38,2.)),edge=smoothstep(.95,.3,d)*smoothstep(-.35,.1,d);
+  float level=low+.055*rut+.10*edge+(big-.5)*.30+(mid-.5)*.12-poolLevel,pool=smoothstep(.0,.035,level),soak=smoothstep(-.09,.0,level);
+  float damp=clamp(dampness+(big-.5)*.9+(mid-.5)*.5-.16*rut,.12,.95);return vec3(max(damp,soak),pool,soak);}
+ vec3 turn(vec3 n,vec3 tilt){return normalize(n+(viewMatrix*vec4(tilt.x,0.,-tilt.y,0.)).xyz);}
+`
+export const street={dampness:{value:.5},poolLevel:{value:.645}}
+export const roadUniforms=(s,tex)=>Object.assign(s.uniforms,{roadMap:{value:tex.road},roadCol:{value:tex.asphalt_col},roadNor:{value:tex.asphalt_nor},roadOrm:{value:tex.asphalt_orm},roadWear:{value:tex.asphalt_wear},scan:{value:tex.concrete_col},scanN:{value:tex.concrete_nor}},street)
+const HEAD='uniform sampler2D scan,scanN;uniform float night;varying vec3 vWorld;\n'
+/** Asphalt as seen from standing height: two overlapping tilings, polished wheel tracks, cracks, stains. */
+const ASPHALT=`vec3 asphalt(vec2 p,float d,float tone,out vec3 nor,out float rough,float near){
+  float k=smoothstep(.35,.65,texture2D(grain,p*.031).r);vec2 q=mat2(.8,.6,-.6,.8)*p*.5+.37;
+  vec3 col=mix(texture2D(roadCol,p*.5).rgb,texture2D(roadCol,q).rgb,k),orm=mix(texture2D(roadOrm,p*.5).rgb,texture2D(roadOrm,q).rgb,k);nor=mix(texture2D(roadNor,p*.5).xyz,texture2D(roadNor,q).xyz,k)*2.-1.;
+  vec3 wear=texture2D(roadWear,p*.125).rgb,wear2=texture2D(roadWear,p.yx*.043+.2).rgb;float rut=exp(-pow((d-1.35)/.34,2.))+exp(-pow((d-2.95)/.38,2.));
+  col*=(.72+.62*wear.g)*(.78+.5*wear2.g)*tone;col=mix(col,col*1.22+.006,rut*.6);col=mix(col,vec3(.012),wear.r*.85*near);
+  rough=mix(orm.g,.80,rut*.5);nor.xy*=mix(1.,.55,rut)*near;return col;}
+`
+export function groundMaterial(night,tex){
+ const m=new T.MeshStandardMaterial({roughness:.95,metalness:0,side:T.DoubleSide})
+ m.onBeforeCompile=s=>{world(s);s.uniforms.night=night;roadUniforms(s,tex)
+  s.fragmentShader=HEAD+NOISE+RAIN+ASPHALT+'float lampLight,pool,wet,road,walk,green;vec3 tilt;float groundRough;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+   vec2 p=vWorld.xz;vec4 f=roadField(p);vec3 dist=f.xyz;lampLight=(1.-f.a)*1.2;
+   float px=max(length(dFdx(p)),length(dFdy(p))),fine=1.-smoothstep(.02,.16,px),mid=1.-smoothstep(.3,2.5,px),aa=max(px*.6,.015);
+   road=smoothstep(-aa,aa,dist.r);walk=smoothstep(-aa,aa,dist.g)*(1.-road);float n2=gn(p*2.3);green=smoothstep(-aa-.15,aa+.15,dist.b+(n2-.5)*.5)*(1.-road)*(1.-walk);
+   vec3 r=rain(p,mix(9.,dist.r,road));
+   vec3 nr;float rr;vec3 tar=asphalt(p,max(dist.r,0.),1.,nr,rr,fine);
+   // Private lots: poured concrete, tired asphalt and gravel in large patches.
+   float s1=texture2D(scan,p*.42).g,s2=texture2D(scan,p*.09+.3).g,kind=smoothstep(.44,.56,gn(p*.045));vec3 lot=mix(vec3(.215,.208,.196)*clamp((s1+s2)*1.05,.45,1.5),tar*1.25,kind);
+   vec2 slab=abs(fract(p/3.)-.5);lot*=1.-.35*(1.-kind)*fine*smoothstep(.487,.495,max(slab.x,slab.y));vec3 cn=texture2D(scanN,p*.9).xyz*2.-1.;tilt=mix(cn*.55*fine,nr*.9,kind);groundRough=mix(.9,rr,kind);
+   vec3 grass=mix(vec3(.05,.078,.026),vec3(.1,.115,.045),gn(p*.35))*(.7+.6*mix(.5,gn(p*5.),mid));grass=mix(grass,vec3(.13,.1,.066),smoothstep(.62,.82,gn(p*.13+7.))*.8);
+   // Footway: interlocking 20 x 10 cm blocks, laid herringbone, a few replaced.
+   vec2 h=p*5.;float row=floor(h.y*2.);vec2 blk=vec2(h.x+row*.5,h.y*2.),bf=fract(blk),bi=floor(blk),jd=min(bf,1.-bf)*vec2(.2,.1);float joint=smoothstep(.0055,.0025,min(jd.x,jd.y))*fine,id=gh(bi);vec3 pave=mix(vec3(.225,.205,.188),vec3(.29,.27,.245),id)*(.72+.5*s1+.2*s2);pave=mix(pave,vec3(.165,.12,.105)*(.8+.4*id),step(.86,gh(bi+7.)));pave*=1.-.62*joint;
+   vec3 pn=vec3((step(bf.x,.5)*2.-1.)*-smoothstep(.02,.004,jd.x),(step(bf.y,.5)*2.-1.)*smoothstep(.02,.004,jd.y),0.)*.5+cn*.35+vec3((gh(bi+3.)-.5)*.07,(gh(bi+11.)-.5)*.07,0.);
+   vec3 col=mix(lot,grass,green);col=mix(col,pave,walk);tilt=mix(tilt,pn*fine,walk);groundRough=mix(groundRough,.82,walk);col=mix(col,tar,road);tilt=mix(tilt,nr*.95,road);groundRough=mix(groundRough,rr,road);tilt*=1.-green;
+   pool=r.y*(1.-green)*mix(1.,.55,walk);float damp=r.x*(1.-green*.8);
+   col*=mix(1.,.56,damp);col=mix(col,col*vec3(.78,.82,.86),pool);groundRough=mix(groundRough,groundRough*.66,damp);groundRough=mix(groundRough,.42,r.z*(1.-pool)*(1.-green));groundRough=mix(groundRough,.045,pool);wet=max(pool*.97,damp*.17*(1.-green)+r.z*.12*(1.-green));diffuseColor.rgb=col;`)
+   .replace('#include <roughnessmap_fragment>','float roughnessFactor=groundRough;')
+   .replace('#include <normal_fragment_maps>','normal=turn(normal,tilt*(1.-pool));')
    .replace('#include <emissivemap_fragment>','totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.74,.44)*lampLight*night*.35;').replace('#include <opaque_fragment>','#include <opaque_fragment>\n gl_FragColor.a=1.-wet;')
  }
- m.customProgramCacheKey=()=>'roof-ground';return m
+ m.customProgramCacheKey=()=>'roof-ground2';return m
+}
+/** Paint, patches, gutters, kerbs and iron: same rain as the ground they lie on. */
+export function roadPart(name,night,tex){
+ const flat=/Paint|Mark|Patch|Seal/.test(name),m=new T.MeshStandardMaterial({roughness:.8,metalness:0,side:T.DoubleSide,polygonOffset:flat,polygonOffsetFactor:-2,polygonOffsetUnits:-4});m.defines={...m.defines,USE_UV:''}
+ const body={
+  RoadPaint:'float h=texture2D(roadOrm,p*.5).b,w=texture2D(roadWear,p*.21).g*.55+texture2D(grain,p*.09).r*.45;if(h*.55+w<.50+.10*gn(p*9.))discard;c=vec3(.62,.61,.57)*(.66+.42*w)*(.82+.25*texture2D(scan,p*.7).g);t=(texture2D(roadNor,p*.5).xyz*2.-1.)*.35*near;ro=.62;',
+  RoadMark:'if(texture2D(marks,vUv).r<.5)discard;float h=texture2D(roadOrm,p*.5).b,w=texture2D(roadWear,p*.21).g*.55+texture2D(grain,p*.09).r*.45;if(h*.55+w<.39+.10*gn(p*9.))discard;c=vec3(.6,.59,.55)*(.66+.42*w);t=(texture2D(roadNor,p*.5).xyz*2.-1.)*.35*near;ro=.62;',
+  Patch:'c=asphalt(p+3.1,9.,.62,t,ro,near);',PatchOld:'c=asphalt(p+5.7,9.,1.45,t,ro,near);',Seal:'c=vec3(.022)*(.8+.5*gn(p*6.));ro=.5;t=vec3(0.);',
+  Gutter:'float j=abs(fract(vUv.x/.6)-.5)*.6;c=vec3(.235,.23,.215)*(.35+.75*texture2D(scan,vUv*.8).g+.35*texture2D(scan,p*.11).g)*(.82+.3*gh(vec2(floor(vUv.x/.6),3.)));c*=1.-.7*smoothstep(.294,.298,j)*near;c*=mix(1.,.62,smoothstep(.55,.75,gn(p*.8))*.8);t=(texture2D(scanN,vUv*.8).xyz*2.-1.)*.6*near;ro=.8;',
+  Kerb:'float j=abs(fract(vUv.x/.6)-.5)*.6;c=vec3(.33,.325,.305)*(.4+.75*texture2D(scan,vUv*.9).g+.3*texture2D(scan,p*.13).g)*(.84+.28*gh(vec2(floor(vUv.x/.6),5.)));c*=1.-.72*smoothstep(.294,.298,j)*near;c*=mix(1.,.5,smoothstep(.62,.8,gn(p*1.7)));t=(texture2D(scanN,vUv*.9).xyz*2.-1.)*.6*near;ro=.78;',
+  Iron:'c=mix(vec3(.10,.098,.094),vec3(.13,.075,.045),smoothstep(.5,.75,gn(p*4.))*.7);t=vec3(0.);ro=.52;me=.72;',IronB:'c=mix(vec3(.42,.27,.03),vec3(.1,.07,.05),smoothstep(.45,.7,gn(p*5.)));t=vec3(0.);ro=.6;me=.3;',
+  Tactile:'c=vec3(.52,.36,.045)*(.62+.6*texture2D(scan,p*.8).g);t=vec3(0.);ro=.7;'}[name]
+ m.onBeforeCompile=s=>{world(s);s.uniforms.night=night;roadUniforms(s,tex);s.uniforms.marks={value:tex.marks}
+  s.fragmentShader='uniform sampler2D marks;\n'+HEAD+NOISE+RAIN+ASPHALT+'float pool,wet,ro,me=0.;vec3 t;\n'+s.fragmentShader.replace('#include <map_fragment>',`vec2 p=vWorld.xz;float px=max(length(dFdx(p)),length(dFdy(p))),near=1.-smoothstep(.02,.16,px);vec3 c;{${body}}
+   float d=roadField(p).r;vec3 r=rain(p,max(d,0.));pool=r.y*${/Kerb|Tactile/.test(name)?'0.':name==='Gutter'?'.8':'1.'};c*=mix(1.,.62,r.x);ro=mix(ro*mix(1.,.68,r.x),.05,pool);me*=1.-pool;wet=max(pool*.97,r.x*.17);diffuseColor.rgb=c;`)
+   .replace('#include <roughnessmap_fragment>','float roughnessFactor=ro;').replace('#include <metalnessmap_fragment>','float metalnessFactor=me;')
+   .replace('#include <normal_fragment_maps>','normal=turn(normal,t*(1.-pool));').replace('#include <opaque_fragment>','#include <opaque_fragment>\n gl_FragColor.a=1.-wet;')}
+ m.customProgramCacheKey=()=>'road-'+name;return m
 }
 export function paintMaterial(night){
  const m=new T.MeshStandardMaterial({color:0xd8d6cc,roughness:.75,polygonOffset:true,polygonOffsetFactor:-3,polygonOffsetUnits:-6,side:T.DoubleSide})

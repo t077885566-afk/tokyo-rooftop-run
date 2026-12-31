@@ -41,9 +41,11 @@ npm run build    # 輸出到 dist/
 ```sh
 node tools/map/extract.mjs <tokyo-night-racing>/public/assets/c1 public/assets   # 裁切地圖
 node tools/map/course.mjs && node tools/map/roofs.mjs                            # 路線與屋頂擺設
+node tools/map/road.mjs                                                          # 路緣、側溝、標線與道路範圍圖
 node tools/signs/build.mjs                                                       # 招牌圖集
 pip install bpy==5.1.2 numpy scipy scikit-image
-for f in course street roofs runner; do python tools/blender/$f.py; done         # Blender 模型
+python tools/textures/asphalt.py && python tools/textures/marks.py               # 柏油與路面文字
+for f in course street road roofs runner; do python tools/blender/$f.py; done         # Blender 模型
 node tools/pack.mjs                                                              # 壓縮
 ```
 
@@ -60,6 +62,8 @@ node tools/pack.mjs                                                             
 | 色調映射 | ACES 近似、泛光、暗部冷色調 |
 
 解析度會依影格時間自動升降。選單可以手動選高、中、低。
+
+選單的「效能測試」會自動跑一圈並列出 FPS、影格時間與記憶體估計。升級進度見 [docs/VISUAL_UPGRADE.md](docs/VISUAL_UPGRADE.md)。
 
 ## 目前的限制
 

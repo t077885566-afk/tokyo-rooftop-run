@@ -1,6 +1,6 @@
 {
   "name": "tokyo-rooftop-run",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "東京屋頂跑酷：以 PLATEAU 實景資料與 Blender 製作的網頁遊戲",
   "private": true,
   "type": "module",

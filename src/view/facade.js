@@ -122,7 +122,7 @@ export function facadeMaterial(size,anisotropy,tex){
    .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n if(!roofed)totalEmissiveRadiance+=lamp*(relief.r*windowOn*night*(kind>10.5&&kind<12.5?1.15:.8));').replace('#include <opaque_fragment>','#include <opaque_fragment>\n gl_FragColor.a=1.-max(relief.r*.5,roofed?wet:0.);')
  }
  m.customProgramCacheKey=()=>'roof-facade'
- return {material:m,night,dispose(){for(const t of textures)t.dispose();m.dispose()}}
+ return {material:m,night,textures,dispose(){for(const t of textures)t.dispose();m.dispose()}}
 }
 /** Boxes of kit_<zone>.bin: parapets, machine rooms, outdoor units, balconies, signboards. */
 export function plantMaterial(night){

@@ -1,2 +1,4 @@
 import {defineConfig} from 'vite'
-export default defineConfig({base:'./',build:{target:'es2022',chunkSizeWarningLimit:1200,assetsInlineLimit:0}})
+import {readFileSync} from 'node:fs'
+const {version}=JSON.parse(readFileSync(new URL('package.json',import.meta.url)))
+export default defineConfig({base:'./',define:{__VERSION__:JSON.stringify(version)},build:{target:'es2022',chunkSizeWarningLimit:1200,assetsInlineLimit:0}})
