@@ -2,12 +2,12 @@
 // same code runs in the browser and in the automated course test.
 import * as T from 'three'
 export const TUNE={
- walk:7,sprint:11,jump:1.4,gravity:24,maxFall:35,accel:26,brake:30,airAccel:14,coyote:.12,buffer:.15,
+ stroll:3,walk:7,sprint:11,jump:1.4,gravity:24,maxFall:35,accel:26,brake:30,airAccel:14,coyote:.12,buffer:.15,
  radius:.34,height:1.74,low:.92,step:.5,reach:2.3,vault:1.2,mount:2.1,maxGrabFall:14,
  climb:{pipe:3,ladder:3.6,wall:2.7},side:2,bar:3,slide:.95,lethal:9.5,edge:270
 }
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),UP=V(0,1,0)
-const ease=t=>t*t*(3-2*t)
+const ease=t=>t*t*(3-2*t),wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 export class Player{
  constructor(world,course){
   this.world=world;this.course=course;this.pos=V();this.vel=V();this.yaw=0;this.events=[]
@@ -16,10 +16,10 @@ export class Player{
  }
  reset(i){
   const c=this.course.checkpoints[i];this.checkpoint=i;this.pos.set(...c.pos);this.pos.y+=.05;this.vel.set(0,0,0);this.yaw=c.yaw
-  this.state='air';this.time=0;this.sinceGround=0;this.buffer=0;this.cool=0;this.peak=this.pos.y;this.grounded=false;this.on=null;this.speed=0;this.dead=this.lost=this.fenced=false;this.lean=0;this.zipDone=false;this.landed=0
+  this.state='air';this.time=0;this.sinceGround=0;this.buffer=0;this.cool=0;this.peak=this.pos.y;this.grounded=false;this.on=null;this.speed=0;this.heading=this.yaw;this.touch=null;this.skid=this.held=0;this.dead=this.lost=this.fenced=false;this.lean=0;this.zipDone=false;this.landed=0
  }
  say(type,data){this.events.push({type,...data})}
- set(state,on=null){this.buffer=0;this.state=state;this.on=on;this.time=0}
+ set(state,on=null){this.touch=null;this.buffer=0;this.state=state;this.on=on;this.time=0}
  forward(out){return out.set(Math.sin(this.yaw),0,Math.cos(this.yaw))}
  /** input: move {x,z} in world space (length up to 1), up/side for climbing, sprint, crouch, jump (edge). */
  update(dt,input){
@@ -31,7 +31,30 @@ export class Player{
   // Below every street there is nothing to land on: bring the runner back at once.
   if(this.pos.y<-3)this.dead=this.lost=true
  }
- turn(dt,x,z,rate=12){const want=Math.atan2(x,z);let d=want-this.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));this.yaw+=d*Math.min(1,dt*rate);this.lean+=(clamp(d,-1,1)-this.lean)*Math.min(1,dt*6)}
+ /** Pace the way it is shown and heard: standing, walking, jogging, sprinting. */
+ get gait(){return this.speed<.4?'stand':this.speed<TUNE.stroll+.8?'walk':this.speed<TUNE.walk+1.2?'jog':'sprint'}
+ turn(dt,x,z,rate=12){const d=wrap(Math.atan2(x,z)-this.yaw);this.yaw+=clamp(d*(1-Math.exp(-rate*dt)),-10*dt,10*dt);this.lean+=(clamp(d,-1,1)-this.lean)*(1-Math.exp(-6*dt))}
+ /** On foot the velocity has a direction and a pace. The direction swings round, slower the faster the runner is;
+  * sharp corners cost pace, and turning back means stopping first. */
+ drive(dt,input,max){
+  const m=Math.min(1,Math.hypot(input.move.x,input.move.z));let v=Math.hypot(this.vel.x,this.vel.z);this.skid=Math.max(0,this.skid-dt)
+  if(m<.05){v=Math.max(0,v-TUNE.brake*dt);this.lean*=Math.exp(-6*dt);this.vel.x=Math.sin(this.heading)*v;this.vel.z=Math.cos(this.heading)*v;if(v>.5)this.turn(dt,this.vel.x,this.vel.z);return}
+  let x=input.move.x/m,z=input.move.z/m,pace=max*m
+  if(this.touch&&this.time-this.touch.at<.12){const {nx,nz}=this.touch,into=-(x*nx+z*nz);if(into>.05){const tx=x+nx*into,tz=z+nz*into,t=Math.hypot(tx,tz);if(t>.3){x=tx/t;z=tz/t;pace*=.35+.65*t}else{const s=this.around(x,z,nx,nz);if(s){x=-nz*s;z=nx*s;pace=Math.min(pace,4)}else pace=Math.min(pace,1.3)}}} // along the wall, or just lean on it
+  const want=Math.atan2(x,z);this.desired=want;if(v>.8)this.heading=Math.atan2(this.vel.x,this.vel.z);else this.heading=want
+  const err=wrap(want-this.heading),bend=Math.abs(err)
+  if(bend>2.15&&v>3.5){if(!this.skid)this.say('skid');this.skid=.12;v=Math.max(3.4,v-TUNE.brake*1.15*dt);if(v<=3.41)this.heading+=Math.sign(err)*14*dt}
+  else{const grip=11.5-7.6*clamp((v-3)/8,0,1);this.heading+=Math.sign(err)*Math.min(bend,grip*dt,bend*(1-Math.exp(-16*dt)));pace*=1-.6*clamp((bend-.35)/1.5,0,1);if(v<.8)pace*=.35+.65*Math.max(0,Math.cos(wrap(want-this.yaw)));v=v<pace?Math.min(pace,v+TUNE.accel*dt):Math.max(pace,v-TUNE.brake*1.1*dt)}
+  this.vel.x=Math.sin(this.heading)*v;this.vel.z=Math.cos(this.heading)*v;this.turn(dt,x,z,v>4?9:12)
+ }
+ /** Turned a moment too early and caught the corner of a house: which way along the wall is the opening, if it is within arm's reach? */
+ around(x,z,nx,nz){const free=s=>{const d=V(-nz*s,0,nx*s),o=V(this.pos.x,this.pos.y+.9,this.pos.z);if(this.world.cast(o,d,1.35))return false;o.addScaledVector(d,1);return !this.world.cast(o,V(x,0,z),1.7)},a=free(1),b=free(-1);return a===b?0:a?1:-1}
+ /** Eases off in front of a wall that is too high to go over, instead of running flat into it. */
+ easeOff(input){
+  const v=Math.hypot(this.vel.x,this.vel.z);if(v<3)return;const d=V(this.vel.x/v,0,this.vel.z/v),h=this.world.cast(V(this.pos.x,this.pos.y+TUNE.reach+.05,this.pos.z),d,TUNE.radius+v*v/90+.1);if(!h||Math.abs(h.normal.y)>.4)return
+  if(this.course.climbs.some(c=>Math.hypot(c.base[0]-this.pos.x,c.base[2]-this.pos.z)<3))return
+  const n=Math.hypot(h.normal.x,h.normal.z),nx=h.normal.x/n,nz=h.normal.z/n,into=-(this.vel.x*nx+this.vel.z*nz),gap=Math.max(0,h.distance*-(d.x*nx+d.z*nz)-TUNE.radius),most=Math.max(1.5,Math.sqrt(90*gap));if(into>most){const k=into-most;this.vel.x+=nx*k;this.vel.z+=nz*k}
+ }
  steer(dt,input,max,accel,brake){
   const m=Math.hypot(input.move.x,input.move.z),tx=input.move.x*max,tz=input.move.z*max,dx=tx-this.vel.x,dz=tz-this.vel.z,l=Math.hypot(dx,dz),a=(m>.05?accel:brake)*dt
   if(l>a){this.vel.x+=dx/l*a;this.vel.z+=dz/l*a}else{this.vel.x=tx;this.vel.z=tz}
@@ -53,16 +76,22 @@ export class Player{
  jump(){this.vel.y=Math.sqrt(2*TUNE.gravity*TUNE.jump);this.buffer=0;this.sinceGround=9;this.peak=this.pos.y;this.set('air');this.grounded=false;this.say('jump')}
  ground(dt,input){
   const sprint=input.sprint,max=sprint?TUNE.sprint:TUNE.walk,want=V(input.move.x,0,input.move.z)
-  const before=V(this.vel.x,0,this.vel.z);this.steer(dt,input,max,TUNE.accel,TUNE.brake)
+  const before=V(this.vel.x,0,this.vel.z);this.drive(dt,input,max);this.speed=Math.hypot(this.vel.x,this.vel.z);this.easeOff(input)
   if(input.crouch&&this.speed>5){this.forward(want);this.vel.x=want.x*Math.max(this.speed,8.5);this.vel.z=want.z*Math.max(this.speed,8.5);this.set('slide');this.say('slide');return}
   if(this.buffer>0){if(this.bar(0,input,true)||this.zip(0,input,true))return;if(this.mantle(want,TUNE.vault,TUNE.mount))return;this.jump();return}
   const x=this.pos.x,z=this.pos.z,plan=Math.hypot(this.vel.x,this.vel.z)*dt;this.vel.y=-3;const {ground,wall}=this.travel(dt,TUNE.height);this.vel.y=Math.max(this.vel.y,0)
   // Floor and wall pushes merge into one vector, so lack of progress counts as a wall too.
   const l=want.length(),gone=((this.pos.x-x)*want.x+(this.pos.z-z)*want.z)/(l||1),blocked=wall||gone<plan*.6
+  // Pressed against a wall the push may be mostly floor: ask for the wall itself.
+  let side=wall;if(l>.05&&(blocked||this.touch)&&(!wall||Math.hypot(wall.x,wall.z)<.8)){const d=V(want.x/l,0,want.z/l);for(const y of [1,.45]){const h=this.world.cast(V(this.pos.x,this.pos.y+y,this.pos.z),d,TUNE.radius/.3);if(h&&Math.abs(h.normal.y)<.3&&(this.pos.x-h.point.x)*h.normal.x+(this.pos.z-h.point.z)*h.normal.z<TUNE.radius+.08){side=h.normal;break}}}
+  if(!blocked)this.held=0
+  if(side){const wall=side,n=Math.hypot(wall.x,wall.z);if(n>.3)this.touch={nx:wall.x/n,nz:wall.z/n,at:this.time}}
   if(blocked&&want.lengthSq()>.05){
    if(this.grab(input))return
    if(this.stepUp(want)){this.vel.x=before.x;this.vel.z=before.z;return}
    if(this.mantle(want,TUNE.step,TUNE.vault))return
+   // Held up: the velocity is what the runner really covers, so the legs do not race on the spot.
+   const v=Math.hypot(this.vel.x,this.vel.z),real=Math.hypot(this.pos.x-x,this.pos.z-z)/dt+1.2;this.held=real<v?this.held+dt:0;if(this.held>.12){this.vel.x*=real/v;this.vel.z*=real/v}
   }
   if(!ground){const h=this.world.down(this.pos.x,this.pos.y+.4,this.pos.z,.95);if(h&&h.normal.y>.6){this.pos.y=h.point.y;return}
    this.sinceGround=0;this.peak=this.pos.y;this.set('air');this.grounded=false;this.vel.y=0}
