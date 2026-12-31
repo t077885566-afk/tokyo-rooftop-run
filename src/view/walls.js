@@ -2,6 +2,7 @@
 // Rooms behind the glass are computed in the shader (no geometry), seeded per window.
 import * as T from 'three'
 import {MODULES} from '../walls.js'
+import {group,sphere} from './lod.js'
 const HEAD=`attribute vec3 _cell;attribute vec4 place,extent,shade;attribute vec2 facing;varying vec3 vAt,vHere,vTone,vSide,vFace;varying vec2 vLocal;flat varying vec4 vCellInfo;flat varying float vPart;flat varying vec2 vSize;
 `,PLACE=`vec3 side=vec3(facing.y,0.,-facing.x),front=vec3(facing.x,0.,facing.y);vec2 lp=position.xy+_cell.xy*(extent.xy*.5-1.5);
 `
@@ -83,12 +84,14 @@ export class Walls{
   const office=c=>/strip|punch|curtain|lobby|factory/.test(MODULES[c.m])?1:0,shop=c=>/shop/.test(MODULES[c.m])?1:0
   const put=(c,i,a)=>{a.place.set([c.x,c.y,c.z,c.key%977],i*4);a.extent.set([c.w,c.h,c.seed,c.finish],i*4);a.shade.set([...c.tint.map(v=>v*255),Math.min(254,c.row+1)],i*4);a.facing.set(c.n,i*2);a.use.set([office(c),shop(c)],i*2)}
   const room=n=>({place:new Float32Array(n*4),extent:new Float32Array(n*4),shade:new Uint8Array(n*4),facing:new Float32Array(n*2),use:new Uint8Array(n*2)})
-  // light version: everything in one mesh, which also casts all the shadows
+  // light version: everything in one mesh per ground cell, which also casts all the shadows
+  this.group=new T.Group();this.group.name='walls';const light=surface(true),depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});depth.onBeforeCompile=vertex(false,true);depth.customProgramCacheKey=()=>'walls-depth'
+  for(const list of group(this.list,80)){
   let nv=0,ni=0;const G=list.map(c=>parts.get(MODULES[c.m]+'_1'));for(const g of G){nv+=g.attributes.position.count;ni+=g.index.count}
   const a=room(nv),pos=new Float32Array(nv*3),nor=new Int8Array(nv*3),cell=new Int8Array(nv*3),ix=new Uint32Array(ni),one=room(1);let v=0,k=0
   list.forEach((c,j)=>{const g=G[j],n=g.attributes.position.count;put(c,0,one);for(let i=0;i<n;i++){const p=g.attributes.position,q=g.attributes.normal,e=g.attributes._cell;pos.set([p.getX(i),p.getY(i),p.getZ(i)],(v+i)*3);nor.set([q.getX(i)*127,q.getY(i)*127,q.getZ(i)*127],(v+i)*3);cell.set([Math.round(e.getX(i)*100),Math.round(e.getY(i)*100),Math.round(e.getZ(i))],(v+i)*3);for(const key in one)a[key].set(one[key],(v+i)*one[key].length)}for(let i=0;i<g.index.count;i++)ix[k++]=g.index.getX(i)+v;v+=n})
   const far=new T.BufferGeometry();far.setAttribute('position',new T.BufferAttribute(pos,3));far.setAttribute('normal',new T.BufferAttribute(nor,3,true));const fc=new Float32Array(nv*3);for(let i=0;i<nv*3;i++)fc[i]=i%3===2?cell[i]:cell[i]/100;far.setAttribute('_cell',new T.BufferAttribute(fc,3));far.setAttribute('place',new T.BufferAttribute(a.place,4));far.setAttribute('extent',new T.BufferAttribute(a.extent,4));far.setAttribute('shade',new T.BufferAttribute(a.shade,4,true));far.setAttribute('facing',new T.BufferAttribute(a.facing,2));far.setAttribute('use',new T.BufferAttribute(a.use,2));far.setIndex(new T.BufferAttribute(ix,1))
-  this.group=new T.Group();this.group.name='walls';const mesh=new T.Mesh(far,surface(true));mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});depth.onBeforeCompile=vertex(false,true);depth.customProgramCacheKey=()=>'walls-depth';mesh.customDepthMaterial=depth;this.group.add(mesh)
+  far.boundingSphere=sphere(list,14);const mesh=new T.Mesh(far,light);mesh.castShadow=mesh.receiveShadow=true;mesh.customDepthMaterial=depth;this.group.add(mesh)}
   // detailed version: one instanced draw per module, refilled as the camera moves
   const near=surface(false);this.near=MODULES.map((n,m)=>{const mine=list.filter(c=>c.m===m);if(!mine.length)return null;const g=parts.get(n+'_0'),q=new T.InstancedBufferGeometry(),b=room(mine.length);q.setIndex(g.index);for(const k of ['position','normal','_cell'])q.setAttribute(k,g.attributes[k]);for(const [k,s] of [['place',4],['extent',4],['shade',4],['facing',2],['use',2]])q.setAttribute(k,new T.InstancedBufferAttribute(b[k],s,k==='shade').setUsage(T.DynamicDrawUsage));q.instanceCount=0
    const o=new T.Mesh(q,near);o.frustumCulled=false;o.receiveShadow=true;o.visible=false;this.group.add(o);return {mine,b,q,o}}).filter(Boolean);this.put=put

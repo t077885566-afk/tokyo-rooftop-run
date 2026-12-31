@@ -126,14 +126,14 @@ export function facadeMaterial(size,anisotropy,tex){
  return {material:m,night,textures,dispose(){for(const t of textures)t.dispose();m.dispose()}}
 }
 /** Boxes of kit_<zone>.bin: parapets, machine rooms, outdoor units, balconies, signboards. */
-export function plantMaterial(night){
+export function plantMaterial(night,tex){
  const m=new T.MeshStandardMaterial({roughness:.8,metalness:0})
  m.onBeforeCompile=s=>{
-  s.uniforms.night=night
-  s.vertexShader='attribute vec4 place,shade;attribute vec3 extent;varying vec3 vBox,vSize,vFace,vShade;flat varying float vKind;\n'+s.vertexShader
+  s.uniforms.night=night;s.uniforms.scan={value:tex.concrete_col};s.uniforms.rainGrain={value:tex.grain}
+  s.vertexShader='attribute vec4 place,shade;attribute vec3 extent;varying vec3 vBox,vSize,vFace,vShade,vSpot;flat varying float vKind;\n'+s.vertexShader
    .replace('#include <beginnormal_vertex>','float ya=place.w;mat3 turn=mat3(cos(ya),0.,-sin(ya),0.,1.,0.,sin(ya),0.,cos(ya));vec3 objectNormal=turn*normal;')
-   .replace('#include <begin_vertex>','vec3 size=extent;vBox=position*size;vSize=size;vFace=normal;vShade=shade.rgb;vKind=floor(shade.a*255.+.5);vec3 transformed=turn*vBox+place.xyz;')
-  s.fragmentShader='uniform float night;varying vec3 vBox,vSize,vFace,vShade;flat varying float vKind;float glow;vec3 signalLight;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+   .replace('#include <begin_vertex>','vec3 size=extent;vBox=position*size;vSize=size;vFace=normal;vShade=shade.rgb;vKind=floor(shade.a*255.+.5);vec3 transformed=turn*vBox+place.xyz;vSpot=transformed;')
+  s.fragmentShader='uniform float night;uniform sampler2D scan,rainGrain;varying vec3 vBox,vSize,vFace,vShade,vSpot;flat varying float vKind;float glow;vec3 signalLight;\n'+s.fragmentShader.replace('#include <map_fragment>',`
    vec3 own=pow(vShade,vec3(2.2));vec2 f=abs(vFace.y)>.5?vBox.xz:abs(vFace.x)>.5?vBox.zy:vBox.xy,ext=abs(vFace.y)>.5?vSize.xz:abs(vFace.x)>.5?vSize.zy:vSize.xy;
    vec2 c=abs(vFace.y)>.5?f:f-vec2(0.,ext.y*.5);glow=0.;signalLight=vec3(0.);float px=max(fwidth(f.x),fwidth(f.y))+.002;
    if(vKind==1.){ // outdoor unit: fan ring on top, fins on the sides
@@ -145,6 +145,10 @@ export function plantMaterial(night){
     if(abs(vFace.x)>.5){vec2 q=vec2(f.x,f.y-ext.y*.62);float w=step(abs(q.x),ext.x*.42)*step(abs(q.y),ext.y*.28);vec2 g=abs(fract(vec2(q.x*7.,q.y*3.6))-.5);glow=w*(.45+.55*step(max(g.x,g.y),.36));own=mix(own,vec3(.7),w);}
    }else if(vKind==7.){ // three-lamp signal head
     own=vec3(.035);if(abs(vFace.z)>.5){float n=floor((f.x/ext.x+.5)*3.),d=length(vec2((fract((f.x/ext.x+.5)*3.)-.5)*ext.x/3.,f.y-ext.y*.5));float on=smoothstep(.15+px,.15-px,d);vec3 lampColour=n<.5?vec3(.05,.9,.62):n<1.5?vec3(.9,.5,.04):vec3(.95,.08,.05);signalLight=lampColour*on*(n<.5?1.:.05);}
+   }else if(vKind==0.){ // walls and parapets on the roofs: cast concrete with a folded metal cap
+    vec2 g=abs(vFace.y)>.5?vSpot.xz:vec2(f.x+floor(vSize.y*91.),vSpot.y);float wear=dot(texture2D(scan,g*.31).rgb,vec3(.33))*1.6,run=texture2D(rainGrain,vec2(g.x*.09,g.y*.006)).r;own*=.45+wear;
+    bool rim=min(vSize.x,vSize.z)<.35&&vSize.y>.3&&vSize.y<1.4;if(rim&&(vFace.y>.5||f.y>vSize.y-.07)){own=vec3(.23,.24,.245)*(.8+.4*wear);if(vFace.y>.5){float j=abs(fract(max(ext.x,ext.y)==ext.x?f.x/1.8:f.y/1.8)-.5);own*=1.-.5*smoothstep(.494,.498,j);}}
+    else if(abs(vFace.y)<.5){own*=1.-.4*smoothstep(.45,.8,run)*smoothstep(-.2,ext.y,f.y);own*=1.-.45*smoothstep(.012,.003,abs(f.y-vSize.y+.075))*float(rim);}
    }else if(vKind==4.)own*=.8+.2*step(.04,abs(fract(f.x*.8)-.5));
    diffuseColor.rgb=own*(vFace.y>.5?1.05:.95);`)
    .replace('#include <roughnessmap_fragment>','float roughnessFactor=vFace.y>.5?.3:vKind==4.?.18:vKind==2.?.4:.7;')
