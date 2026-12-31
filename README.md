@@ -45,6 +45,7 @@ node tools/map/road.mjs                                                         
 node tools/map/walls.mjs                                                         # 路線旁建築的立面（要在 extract 之後跑）
 node tools/map/props.mjs                                                         # 設備與記號（要在 walls 之後跑）
 node tools/map/light.mjs                                                         # 烘焙燈光（最後跑）
+node tools/map/ground.mjs                                                        # 補滿地面與外圍（在 road 之後、light 之前跑）
 node tools/signs/build.mjs                                                       # 招牌圖集
 pip install bpy==5.1.2 numpy scipy scikit-image
 python tools/textures/asphalt.py && python tools/textures/marks.py               # 柏油與路面文字

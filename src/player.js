@@ -4,7 +4,7 @@ import * as T from 'three'
 export const TUNE={
  walk:7,sprint:11,jump:1.4,gravity:24,maxFall:35,accel:26,brake:30,airAccel:14,coyote:.12,buffer:.15,
  radius:.34,height:1.74,low:.92,step:.5,reach:2.3,vault:1.2,mount:2.1,maxGrabFall:14,
- climb:{pipe:3,ladder:3.6,wall:2.7},side:2,bar:3,slide:.95,lethal:9.5
+ climb:{pipe:3,ladder:3.6,wall:2.7},side:2,bar:3,slide:.95,lethal:9.5,edge:270
 }
 const V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),UP=V(0,1,0)
 const ease=t=>t*t*(3-2*t)
@@ -16,7 +16,7 @@ export class Player{
  }
  reset(i){
   const c=this.course.checkpoints[i];this.checkpoint=i;this.pos.set(...c.pos);this.pos.y+=.05;this.vel.set(0,0,0);this.yaw=c.yaw
-  this.state='air';this.time=0;this.sinceGround=0;this.buffer=0;this.cool=0;this.peak=this.pos.y;this.grounded=false;this.on=null;this.speed=0;this.dead=false;this.lean=0;this.zipDone=false;this.landed=0
+  this.state='air';this.time=0;this.sinceGround=0;this.buffer=0;this.cool=0;this.peak=this.pos.y;this.grounded=false;this.on=null;this.speed=0;this.dead=this.lost=this.fenced=false;this.lean=0;this.zipDone=false;this.landed=0
  }
  say(type,data){this.events.push({type,...data})}
  set(state,on=null){this.buffer=0;this.state=state;this.on=on;this.time=0}
@@ -26,7 +26,10 @@ export class Player{
   this.time+=dt;this.cool=Math.max(0,this.cool-dt);this.landed=Math.max(0,this.landed-dt);this.buffer=input.jump?TUNE.buffer:Math.max(0,this.buffer-dt)
   this[this.state](dt,input)
   this.speed=Math.hypot(this.vel.x,this.vel.z)
-  if(this.pos.y<-5)this.dead=true
+  // The street ends in an invisible fence, well before the detailed map does.
+  const r=Math.hypot(this.pos.x,this.pos.z);if(r>TUNE.edge){const k=TUNE.edge/r,nx=this.pos.x/r,nz=this.pos.z/r,out=this.vel.x*nx+this.vel.z*nz;this.pos.x*=k;this.pos.z*=k;if(out>0){this.vel.x-=nx*out;this.vel.z-=nz*out;if(!this.fenced)this.say('edge')}this.fenced=true}else if(r<TUNE.edge-3)this.fenced=false
+  // Below every street there is nothing to land on: bring the runner back at once.
+  if(this.pos.y<-3)this.dead=this.lost=true
  }
  turn(dt,x,z,rate=12){const want=Math.atan2(x,z);let d=want-this.yaw;d=Math.atan2(Math.sin(d),Math.cos(d));this.yaw+=d*Math.min(1,dt*rate);this.lean+=(clamp(d,-1,1)-this.lean)*Math.min(1,dt*6)}
  steer(dt,input,max,accel,brake){
