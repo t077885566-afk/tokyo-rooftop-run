@@ -10,6 +10,7 @@ import {Post} from './view/post.js'
 import {Character} from './view/character.js'
 import {Input} from './input.js'
 import {Sound} from './audio.js'
+import {summary,footprint} from './bench.js'
 const $=id=>document.getElementById(id),canvas=$('view'),params=new URLSearchParams(location.search),store={get(k){try{return localStorage.getItem('roof:'+k)}catch{return null}},set(k,v){try{localStorage.setItem('roof:'+k,v)}catch{}}}
 const coarse=matchMedia('(pointer:coarse)').matches,clock=t=>`${Math.floor(t/60)}:${(t%60).toFixed(1).padStart(4,'0')}`,V=(...a)=>new T.Vector3(...a),clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 $('quality').value=params.get('q')??store.get('quality')??'auto'
@@ -33,11 +34,11 @@ async function boot(){
  const probe=()=>{const c=course.checkpoints[player.checkpoint];stage.probe(V(c.pos[0],c.pos[1]+2.1,c.pos[2]),[figure.root,...lanterns]);probeAt=player.checkpoint}
  function respawn(why){fade=1;want=0;setTimeout(()=>{player.reset(player.checkpoint);yaw=course.checkpoints[player.checkpoint].yaw;pitch=-.1;figure.smoothY=null;figure.yaw=player.yaw;post.cut();want=1},260);if(why)say(why)}
  function restart(){player.reset(0);runTime=0;started=false;found=0;for(const l of lanterns)l.visible=true;$('lan').textContent=0;yaw=course.checkpoints[0].yaw;pitch=-.08;figure.smoothY=null;figure.yaw=player.yaw;post.cut();probe()}
- function play(){if(mode==='title'||mode==='done')restart();mode='play';$('menu').hidden=true;$('hud').hidden=false;$('touch').hidden=!coarse;input.clear();input.active=true;if($('sound').checked)sound.start();if(!coarse)try{canvas.requestPointerLock?.()?.catch?.(()=>{})}catch{};say(player.checkpoint?course.checkpoints[player.checkpoint].name:'沿著橘色箭頭往前跑')}
+ function play(){$('report').hidden=true;if(mode==='title'||mode==='done')restart();mode='play';$('menu').hidden=true;$('hud').hidden=false;$('touch').hidden=!coarse;input.clear();input.active=true;if($('sound').checked)sound.start();if(!coarse)try{canvas.requestPointerLock?.()?.catch?.(()=>{})}catch{};say(player.checkpoint?course.checkpoints[player.checkpoint].name:'沿著橘色箭頭往前跑')}
  function pause(){if(mode!=='play')return;mode='pause';input.active=false;$('menu').hidden=false;$('touch').hidden=true;$('play').textContent='繼續';$('again').hidden=false;document.exitPointerLock?.()}
  function finish(){mode='done';input.active=false;const old=best();if(!old||runTime<old)store.set('best',runTime.toFixed(2));$('menu').hidden=false;$('touch').hidden=true;$('hud').hidden=true;document.exitPointerLock?.();$('lead').textContent=`抵達終點：${clock(runTime)}，燈籠 ${found}／${lanterns.length}。`+(!old?'':runTime<old?'刷新最佳紀錄！':'');showBest();$('play').textContent='再跑一次';$('again').hidden=true;demo=null;orbit=0}
  $('play').onclick=play;$('again').onclick=()=>{mode='title';play()};$('pause').onclick=pause;input.onPause=pause;input.onRespawn=()=>respawn();$('sound').onchange=e=>{e.target.checked?sound.start():0;sound.mute(!e.target.checked)}
- document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&mode==='play'&&!coarse)pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+ document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&mode==='play'&&!coarse)pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden){if(bench){bench=null;$('hint').classList.remove('on');$('clock').hidden=$('count').hidden=$('pause').hidden=false;$('hud').hidden=true;$('menu').hidden=false}pause()}})
  function rules(){
   for(const e of player.events){sound.event(e);if(e.type==='land'&&e.drop>1.5)shake=Math.min(.12,e.drop*.02)}player.events.length=0
   const c=player.checkpoint;for(let i=c+1;i<=Math.min(c+2,course.checkpoints.length-1);i++){const q=course.checkpoints[i].pos;if(Math.hypot(player.pos.x-q[0],player.pos.z-q[2])<3.6&&Math.abs(player.pos.y-q[1])<1.6&&player.state!=='air'){player.checkpoint=i;$('area').textContent=course.checkpoints[i].name;if(mode==='play'){sound.event({type:'check'});say(course.checkpoints[i].name)}break}}
@@ -61,21 +62,27 @@ async function boot(){
  function resize(){const dpr=Math.min(devicePixelRatio||1,[1.5,1.25,1.5][level]),w=Math.max(2,Math.floor(innerWidth*dpr*scale)),h=Math.max(2,Math.floor(innerHeight*dpr*scale));renderer.setPixelRatio(1);renderer.setSize(w,h,false);post.size(w,h);camera.aspect=innerWidth/innerHeight}
  const cap=[1.7e6,2.4e6,4.2e6][level];scale=Math.min(1,Math.sqrt(cap/(innerWidth*innerHeight*Math.min(devicePixelRatio||1,1.5)**2)));let top=scale;addEventListener('resize',resize);resize()
  player.update(1/120,{move:{x:0,z:0},up:0,side:0});figure.update(player,.016,0);probe()
- let last=performance.now(),rest=0;const H=1/120
+ let last=performance.now(),rest=0,bench=null;const H=1/120
+ /** One automatic lap at a fixed resolution, so two versions or two devices can be compared. */
+ function measure(){mode='title';demo=new Runner(course);restart();scale=top;resize();$('menu').hidden=true;$('hud').hidden=true;$('touch').hidden=true;$('hint').textContent='效能測試中，約一分鐘';$('hint').classList.add('on');$('hud').hidden=false;$('clock').hidden=$('count').hidden=$('pause').hidden=true;bench={ms:[],calls:0,tris:0,skip:30}}
+ function measured(){const s=summary(bench.ms),f=footprint(stage.scene,post,stage.shared),b=bench;bench=null;$('hint').classList.remove('on');$('clock').hidden=$('count').hidden=$('pause').hidden=false;$('hud').hidden=true;$('menu').hidden=false
+  const rows=[['版本',__VERSION__],['畫質／解析度',`${['低','中','高'][level]}　${post.w}×${post.h}`],['平均 FPS',s.fps],['最慢 1% FPS',s.low1],['影格時間 平均／P99／最長',`${s.mean}／${s.p99}／${s.max} ms`],['最多繪製呼叫／三角面',`${b.calls}／${b.tris.toLocaleString()}`],['場景三角面',f.triangles.toLocaleString()],['記憶體估計 材質／模型／畫面緩衝',`${f.texturesMB}／${f.geometryMB}／${f.targetsMB} MB`]]
+  $('report').hidden=false;$('result').textContent=rows.map(r=>r.join('：')).join('\n')}
+ $('bench').onclick=measure;$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('result').textContent);$('copy').textContent='已複製'}catch{getSelection().selectAllChildren($('result'));$('copy').textContent='請長按文字複製'}}
  let frozen=false
  /** Simulation without a picture, for the checks. */
  function step(dt){time+=dt;rest+=dt;while(rest>=H){rest-=H;player.update(H,demo.input(player))}rules();figure.update(player,dt,time);view(dt)}
  function frame(now,force){
   const raw=(now-last)/1000;last=now;const dt=force??Math.min(raw,.05);time+=dt;renderer.info.reset()
-  if(!force&&raw<.2){frames.push(raw);if(frames.length>=50){const a=frames.reduce((x,y)=>x+y)/frames.length;frames=[];const q=a>.0215?Math.max(.42,scale*.88):a<.0135&&scale<top?Math.min(top,scale*1.06):scale;if(Math.abs(q-scale)>.01){scale=q;resize()}}}
-  if(frozen){camera.fov=fov}else if(mode!=='pause'){rest+=dt;while(rest>=H){rest-=H;if(mode==='play'){const i=input.read(yaw);if(!started&&(i.move.x||i.move.z||i.jump))started=true;player.update(H,i)}else if(demo){player.update(H,demo.input(player));if(demo.i>=course.path.length||player.dead){demo=new Runner(course);player.reset(0);figure.smoothY=null;post.cut();probe()}}else player.update(H,{move:{x:0,z:0},up:0,side:0})}
+  if(bench){if(bench.skip-->0);else if(!force)bench.ms.push(raw*1000)}else if(!force&&raw<.2){frames.push(raw);if(frames.length>=50){const a=frames.reduce((x,y)=>x+y)/frames.length;frames=[];const q=a>.0215?Math.max(.42,scale*.88):a<.0135&&scale<top?Math.min(top,scale*1.06):scale;if(Math.abs(q-scale)>.01){scale=q;resize()}}}
+  if(frozen){camera.fov=fov}else if(mode!=='pause'){rest+=dt;while(rest>=H){rest-=H;if(mode==='play'){const i=input.read(yaw);if(!started&&(i.move.x||i.move.z||i.jump))started=true;player.update(H,i)}else if(demo){player.update(H,demo.input(player));if(demo.i>=course.path.length||player.dead){if(bench&&bench.ms.length)measured();demo=new Runner(course);player.reset(0);figure.smoothY=null;post.cut();probe()}}else player.update(H,{move:{x:0,z:0},up:0,side:0})}
    if(mode==='play'&&started&&want)runTime+=dt;rules();figure.update(player,dt,time);view(dt);sound.update(player,figure.phase)}
   if(probeAt!==player.checkpoint){probe()}
   for(const l of lanterns){l.position.y=l.userData.y+Math.sin(time*1.6+l.position.x)*.06;l.rotation.y=time*.5}
-  fade+=(1-want-fade)*Math.min(1,dt*9);post.fade=1-fade;post.speed=clamp((player.vel.length()-9)/14,0,1)*(player.state==='zip'?1:.35);stage.time.value=time;stage.sky.position.copy(camera.position);stage.light(player.pos,dt,post);post.render(stage.scene,time)
+  fade+=(1-want-fade)*Math.min(1,dt*9);post.fade=1-fade;post.speed=clamp((player.vel.length()-9)/14,0,1)*(player.state==='zip'?1:.35);stage.time.value=time;stage.sky.position.copy(camera.position);stage.light(player.pos,dt,post);post.render(stage.scene,time);if(bench){bench.calls=Math.max(bench.calls,renderer.info.render.calls);bench.tris=Math.max(bench.tris,renderer.info.render.triangles)}
   if(hint>0&&(hint-=dt)<=0)$('hint').classList.remove('on');if(mode==='play')$('time').textContent=clock(runTime)
  }
  frame(performance.now(),.016);$('play').disabled=false;$('play').textContent='開始跑';$('load').style.visibility='hidden';showBest()
- window.__roof={player,camera,stage,post,course,world,renderer,frame,play,figure,state:()=>({mode,time:runTime,checkpoint:player.checkpoint,scale,level}),set:o=>{if('demo' in o)demo=o.demo?new Runner(course):null;if(o.view)[yaw,pitch]=o.view},Runner,step,freeze:(on,dy=null,p=null)=>{frozen=on;if(on&&(dy!==null||p!==null)){yaw+=dy??0;pitch=p??pitch;input.idle=0;for(let i=0;i<9;i++)view(.0001);dist=9;view(.2)}}}
+ window.__roof={measure,footprint:()=>footprint(stage.scene,post,stage.shared),player,camera,stage,post,course,world,renderer,frame,play,figure,state:()=>({mode,time:runTime,checkpoint:player.checkpoint,scale,level}),set:o=>{if('demo' in o)demo=o.demo?new Runner(course):null;if(o.view)[yaw,pitch]=o.view},Runner,step,freeze:(on,dy=null,p=null)=>{frozen=on;if(on&&(dy!==null||p!==null)){yaw+=dy??0;pitch=p??pitch;input.idle=0;for(let i=0;i<9;i++)view(.0001);dist=9;view(.2)}}}
  if(!params.has('manual'))renderer.setAnimationLoop(t=>frame(t))
 }
