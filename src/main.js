@@ -44,10 +44,10 @@ async function boot(){
  $('play').onclick=play;$('again').onclick=()=>{mode='title';play()};$('pause').onclick=pause;input.onPause=pause;input.onRespawn=()=>respawn();$('sound').onchange=e=>{e.target.checked?sound.start():0;sound.mute(!e.target.checked)}
  document.addEventListener('pointerlockchange',()=>{if(!document.pointerLockElement&&mode==='play'&&!coarse)pause()});document.addEventListener('visibilitychange',()=>{if(document.hidden){if(bench){bench=null;$('hint').classList.remove('on');$('clock').hidden=$('count').hidden=$('pause').hidden=false;$('hud').hidden=true;$('menu').hidden=false}pause()}})
  function rules(){
-  for(const e of player.events){sound.event(e);if(e.type==='land'&&e.drop>1.5)shake=Math.min(.12,e.drop*.02)}player.events.length=0
+  for(const e of player.events){if(e.type==='edge'){if(mode==='play')say('前面封閉中，請往回走');continue}sound.event(e);if(e.type==='land'&&e.drop>1.5)shake=Math.min(.12,e.drop*.02)}player.events.length=0
   const c=player.checkpoint;for(let i=c+1;i<=Math.min(c+2,course.checkpoints.length-1);i++){const q=course.checkpoints[i].pos;if(Math.hypot(player.pos.x-q[0],player.pos.z-q[2])<3.6&&Math.abs(player.pos.y-q[1])<1.6&&player.state!=='air'){player.checkpoint=i;$('area').textContent=course.checkpoints[i].name;if(mode==='play'){sound.event({type:'check'});say(course.checkpoints[i].name)}break}}
   lanterns.forEach((l,i)=>{if(l.visible&&l.position.distanceTo(aim.set(player.pos.x,player.pos.y+1,player.pos.z))<1.5&&mode==='play'){l.visible=false;found++;$('lan').textContent=found;sound.event({type:'lantern'})}})
-  if(player.dead)return respawn('摔得太重，回到檢查點');if(player.checkpoint>0&&!player.zipDone&&player.state==='ground'&&player.pos.y<8.6)return respawn('掉到街上了，回到檢查點')
+  if(player.dead)return respawn(player.lost?'離開地圖了，回到檢查點':'摔得太重，回到檢查點');if(player.checkpoint>0&&!player.zipDone&&player.state==='ground'&&player.pos.y<8.6)return respawn('掉到街上了，回到檢查點')
   if(player.zipDone&&Math.hypot(player.pos.x-course.finish.pos[0],player.pos.z-course.finish.pos[2])<course.finish.r&&mode==='play')finish()
  }
  function view(dt){

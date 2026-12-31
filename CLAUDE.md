@@ -11,3 +11,4 @@
 - 設備只改 `tools/map/props.mjs`（擺放）或 `tools/blender/equipment.py`（模型）；重跑順序是 course → roofs → walls → props → light。
 - 實機基準：iPhone、低畫質、v0.3.0 平均 39 FPS，v0.4.0 平均 44.5 FPS，瓶頸在顯示卡。加東西前先看 `docs/pr3/README.md` 的成本。
 - 跑步動作刻意誇張（手腳同時張到最開），不要改回照真人比例。
+- 地面必須連續無洞：重裁地圖或重跑 `road.mjs` 後要跑 `ground.mjs`，`tests/ground.test.js` 會檢查。

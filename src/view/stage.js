@@ -13,6 +13,7 @@ import {LightGrid,unpack} from './light.js'
 import {workLights,houseLights,standAt} from '../lamps.js'
 import {split,showNear,group,sphere} from './lod.js'
 import plan from '../facades.json'
+import green from '../green.json'
 import equipment from '../props.json'
 import signsOnCourse from '../marks.json'
 const MOON=new T.Vector3(-.46,.62,-.5).normalize()
@@ -49,7 +50,7 @@ export class Stage{
    Promise.all([...sets.flatMap(s=>[['col',1],['nor',0],['orm',0]].map(async([k,c])=>{tex[s+'_'+k]=await image(`tex/${s}_${k}.webp`,!!c)})),image('tex/fabric_nor.webp',false).then(t=>{tex.fabric_nor=t}),image('tex/asphalt_wear.webp',false).then(t=>{tex.asphalt_wear=t}),image('tex/marks.webp',false).then(t=>{tex.marks=t})]).then(()=>tick('tex'))]
   const [city,shops,kit,runner,tops,roadway,modules,plantBin,lightBin,treeBin,field,signs]=await Promise.all(jobs);tex.signs=signs;tex.road=field;this.runner=runner;const S=this.scene
   this.night={value:1};this.facade=facadeMaterial(this.level?1024:512,[2,6,10][this.level],tex);const wall=this.facade.material,box=plantMaterial(this.night,tex),paint=paintMaterial(this.night),leaves=treeMaterial(this.night)
-  const near=[];city.updateMatrixWorld(true);city.traverse(o=>{if(!o.isMesh)return;const g=o.name;if(g==='shell')o.visible=false;else if(g==='near'||g==='far'||g==='upper'){o.material=wall;o.receiveShadow=o.castShadow=g!=='far'}else if(g==='ground'){o.material=groundMaterial(this.night,tex);o.receiveShadow=true}else{o.material=paint;o.receiveShadow=true}if(g==='near'||g==='shell'||g==='ground')near.push(o)})
+  const near=[];city.updateMatrixWorld(true);city.traverse(o=>{if(!o.isMesh)return;const g=o.name;if(g==='shell')o.visible=false;else if(g==='near'||g==='far'||g==='upper'){o.material=wall;o.receiveShadow=o.castShadow=g!=='far'}else if(/^(ground|fill|skirt)$/.test(g)){o.material=this.land??=groundMaterial(this.night,tex);o.receiveShadow=true}else{o.material=paint;o.receiveShadow=true}if(/^(near|shell|ground|fill|skirt)$/.test(g))near.push(o)})
   S.add(city);this.solids=near.map(o=>{const s=o.geometry,g=new T.BufferGeometry(),p=s.attributes.position,a=new Float32Array(p.count*3),v=new T.Vector3();for(let i=0;i<p.count;i++)v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld).toArray(a,i*3);g.setAttribute('position',new T.BufferAttribute(a,3));g.setIndex(s.index.clone());return g})
   this.boxes=clearPlant(readBoxes(plantBin),course);const poles=street.solids.filter(s=>s.size[0]===.4&&s.size[2]===.4).map(s=>s.pos)
   this.boxes=this.boxes.filter(k=>!poles.some(p=>Math.hypot(k.x-p[0],k.z-p[2])<1.7&&k.h<10&&Math.min(k.l,k.d)<.7&&k.l<3)&&!(k.kind===0&&k.h<.06&&k.x>27&&k.z>-52&&k.z<-34))
@@ -59,7 +60,7 @@ export class Stage{
   const unit=k=>k.kind===1&&k.h>1.4&&k.h<1.7&&k.l<1.1&&k.d<1.1,units=this.boxes.filter(unit).map(k=>({type:'vrf',pos:[k.x,k.y,k.z],base:k.y,yaw:k.yaw+(k.l<k.d?Math.PI/2:0)}))
   this.props=new Props([...roofs,...equipment.props,...units],tops,tex,this.night,this.level,equipment.wires);S.add(this.props.group,marks(signsOnCourse,tex,this.night))
   for(const cell of group(this.boxes.filter(k=>!unit(k)),110)){const m=plant(cell,box);m.geometry.boundingSphere=sphere(cell,14);m.frustumCulled=true;S.add(m)}
-  S.add(plant(readBoxes(treeBin),leaves,treeGeometry([14,22,28][this.level])))
+  S.add(plant([...readBoxes(treeBin),...green],leaves,treeGeometry([14,22,28][this.level])))
   const dress=root=>{root.traverse(o=>{if(o.isMesh){o.material=this.material(o.material.name);o.castShadow=!(this.level?/Lamp|Sign|Glass|Cable/:/Lamp|Sign|Glass|Cable|Bottle|Rubber|Steel$|Black|Leaf|Hold|Tread|Alu|Lemon|Iron/).test(o.material.name);o.receiveShadow=true}});S.add(root)};dress(shops);dress(kit);dress(roadway);roadway.traverse(o=>{if(o.isMesh)o.castShadow=/Kerb/.test(o.material.name)})
   city.traverse(o=>{if(o.name==='far')this.farCity=o});for(const o of split(this.farCity,550))o.renderOrder=3
   const big=[];roadway.traverse(o=>{if(o.isMesh&&o.geometry.index.count>9000)big.push(o)});this.cells=big.flatMap(o=>split(o,70,/Iron|Tactile/.test(o.material.name)?45:110))
