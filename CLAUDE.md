@@ -7,3 +7,4 @@
 - 店名與招牌必須虛構，不使用真實品牌的名稱、商標或配色組合。
 - PLATEAU 的出處標示要留在選單與 `ATTRIBUTION.md`。
 - `src/player.js` 不能依賴畫面程式，測試要能在 Node 直接執行。
+- 立面只改 `tools/map/walls.mjs`（規則）或 `tools/blender/walls.py`（模組）。重裁地圖或改路線後要重跑 `walls.mjs`。
