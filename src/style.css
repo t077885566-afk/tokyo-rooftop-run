@@ -20,3 +20,12 @@ label{display:inline-flex;align-items:center;gap:8px;margin-right:20px;color:var
 @media (pointer:coarse){#keys{display:none}#hint{bottom:auto;top:84px}}
 @media (orientation:portrait){#menu{background:linear-gradient(0deg,rgba(6,8,13,.94) 45%,rgba(6,8,13,.2))}}
 @media (max-height:430px){h1{font-size:32px}#credit{font-size:11px;margin-top:6px}#card{max-width:620px}#note{display:none}}
+#legend{display:grid;gap:.35rem;margin:.9rem 0 0}
+#legend div{display:flex;align-items:center;gap:.6rem}
+#legend dt,#legend dd{margin:0;font-size:.82rem}
+#legend i{display:block;width:2.6rem;height:.8rem;border-radius:2px;background:#8b8f8f}
+#legend .up{background:repeating-linear-gradient(135deg,#0000 0 4px,#f0560c 4px 8px) 0 0/50% 100%,#3a3d40;background:conic-gradient(from 135deg at 50% 0,#f0560c 90deg,#3a3d40 0) 0 0/33.4% 100%}
+#legend .grab{background:linear-gradient(#f2b01e 0 45%,#7f8383 45%)}
+#legend .step{background:linear-gradient(#e6e8e6 0 18%,#c2500f 18% 82%,#e6e8e6 82%)}
+#legend .over{background:repeating-linear-gradient(135deg,#f2b01e 0 6px,#141516 6px 12px)}
+#legend .stop{background:repeating-linear-gradient(135deg,#eceae4 0 6px,#b4141a 6px 12px)}
