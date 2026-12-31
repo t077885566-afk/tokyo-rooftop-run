@@ -109,6 +109,7 @@ export function facadeMaterial(size,anisotropy,tex){
    float blind=step(.6,h1(key+2.3))*relief.r*near;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.33,.3)*(.7+.5*tone),blind*.55*step(kind,9.5));
    if(!roofed)diffuseColor.rgb*=(.74+.26*smoothstep(0.,2.6,vCell.y))*(.95+.1*h1(vec3(floor(vCell*.5),vInfo.z)));
    else diffuseColor.rgb*=.9+.16*h1(vec3(floor(vCell*.22),vInfo.z));
+   if(!roofed&&vCell.y<0.){relief=vec4(0.,.5,.5,0.);lamp=vec3(0.);diffuseColor.rgb=vec3(.27,.265,.25);} // concrete base below the ground floor
    vec2 plane=roofed?vAt.xz:vec2(dot(vAt.xz,normalize(vec2(vFlat.z,-vFlat.x)+1e-5)),vAt.y);
    vec3 s1=texture2D(scan,plane*.31).rgb,s2=texture2D(scan,plane*.083+.37).rgb;float tone2=dot(s1,vec3(.4))+dot(s2,vec3(.5));
    grit=texture2D(scanN,plane*.31).xyz*2.-1.;

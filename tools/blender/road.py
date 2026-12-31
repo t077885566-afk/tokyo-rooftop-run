@@ -68,4 +68,15 @@ for t in D['tactile']:
             cx, cy = (i-(nx-1)/2)*.3, (j-(ny-1)/2)*.3; k.box((cx, cy, .004), (.296, .296, .022), 'Tactile', .002)
             for u in range(5):
                 for v in range(5): k.lathe((cx-.12+u*.06, cy-.12+v*.06, .015), [(.0145, 0), (.010, .005), (0, .005)], 'Tactile', 5)
+# Concrete bases of the houses, and the paved strip along their walls that drains the eaves.
+for e in json.load(open(ROOT+'/src/foundations.json')):
+    A, B, n = V((e['a'][0], -e['a'][1], 0)), V((e['b'][0], -e['b'][1], 0)), V((e['n'][0], -e['n'][1], 0)); n.normalize(); m = len(e['y'])-1; F = e['floor']; L = (B-A).length; ext = (B-A).normalized()*.04; flip = (B-A).cross(V((0, 0, 1))).dot(n) < 0
+    def face(mat, q):
+        b, uvl = k.bm(mat); q = list(reversed(q)) if flip else q; f = b.faces.new([b.verts.new(p) for p, _ in q])
+        for lo, (_, uv) in zip(f.loops, q): lo[uvl].uv = uv
+    for i in range(m):
+        s0, s1 = i/m, (i+1)/m; p0 = A.lerp(B, s0)-(ext if i == 0 else V((0, 0, 0))); p1 = A.lerp(B, s1)+(ext if i == m-1 else V((0, 0, 0))); g0, g1 = e['y'][i], e['y'][i+1]; z = lambda p, h, o: p+n*o+V((0, 0, h)); u0, u1 = s0*L, s1*L
+        face('Base', [(z(p0, g0-.12, .04), (u0, -.12)), (z(p1, g1-.12, .04), (u1, -.12)), (z(p1, F-.015, .04), (u1, F-g1)), (z(p0, F-.015, .04), (u0, F-g0))]); face('Base', [(z(p0, F-.015, .04), (u0, F-g0)), (z(p1, F-.015, .04), (u1, F-g1)), (z(p1, F, -.01), (u1, F-g1+.05)), (z(p0, F, -.01), (u0, F-g0+.05))])
+        if e.get('strip'):
+            face('Apron', [(z(p0, g0+.055, .04), (u0, 0)), (z(p0, g0+.045, .38), (u0, .34)), (z(p1, g1+.045, .38), (u1, .34)), (z(p1, g1+.055, .04), (u1, 0))][::-1]); face('Apron', [(z(p0, g0-.08, .385), (u0, .4)), (z(p1, g1-.08, .385), (u1, .4)), (z(p1, g1+.045, .38), (u1, .34)), (z(p0, g0+.045, .38), (u0, .34))])
 k.export(ROOT+'/work/road_raw.glb')
